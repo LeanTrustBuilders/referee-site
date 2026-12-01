@@ -5,7 +5,8 @@ configuration file describes (``site.toml``):
 
 * the libraries, each a package of the dataset: its name, its repository, the evidence store its
   declarations are reviewed in, how it is written (``kind``: ``people``, ``ai`` or ``other``) and a
-  sentence on its process;
+  sentence on its process. Libraries may share a store: its datasets are of the first one listed, and
+  a review of a declaration of any of them names that one's commit;
 * the topics (evidence-core's ``context``): which folders of which library make up each subject;
 * the context: Literature Links annotations, the papers built on the libraries, and the plans;
 * the site's look: its title, navigation, and how to contribute.
@@ -98,6 +99,14 @@ def build_library(opt: LibraryOptions) -> dict:
     # --- the libraries ---------------------------------------------------------------------------
     rev = {p["name"]: p.get("rev", "") for p in ds.packages}
     lib_package = ds.meta.get("library", {}).get("package", "")
+    commit_of = {lib["package"]: ds.commit if lib["package"] == lib_package else rev.get(lib["package"], "")
+                 for lib in libraries}
+    # The commit a review names: the store's intake looks it up among the datasets of the library the
+    # store is for, so a library reviewed in another's store is reviewed at that one's commit. (A
+    # library with no store is reviewed in the site's own, at the dataset's commit.)
+    store_commit: dict[str, str] = {"": ds.commit}
+    for lib in libraries:
+        store_commit.setdefault(lib.get("store", ""), commit_of[lib["package"]])
     libs_json = []
     for lib in libraries:
         mine = [d for d in project if d.package == lib["package"]]
@@ -105,7 +114,7 @@ def build_library(opt: LibraryOptions) -> dict:
             "name": lib["name"], "package": lib["package"], "repo": lib.get("repo", ""),
             "store": lib.get("store", ""), "kind": lib.get("kind", "other"), "process": lib.get("process", ""),
             "summary": lib.get("summary", ""),
-            "commit": ds.commit if lib["package"] == lib_package else rev.get(lib["package"], ""),
+            "commit": commit_of[lib["package"]], "reviewCommit": store_commit[lib.get("store", "")],
             "modules": sum(1 for m in site["modules"] if m.get("package") == lib["package"]),
             "decls": len(mine), "definitions": sum(1 for d in mine if not d.is_prop),
             "theorems": sum(1 for d in mine if d.is_prop and keyword.get(d.name) == "theorem"),

@@ -3,6 +3,7 @@ Literature Links annotations, papers and plans over the site `build` writes."""
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,6 +28,19 @@ kind = "ai"
 process = "Written by a test"
 [contribute]
 worker = ["run it"]
+"""
+
+SHARED = """
+[[library]]
+name = "Core"
+package = "Core"
+repo = "test/core"
+store = "test/core-evidence"
+[[library]]
+name = "Stat"
+package = "Stat"
+repo = "test/stat"
+store = "test/core-evidence"
 """
 
 TOPICS = """
@@ -83,6 +97,21 @@ class LibraryTests(unittest.TestCase):
         page = (tmp / "out" / "index.html").read_text()
         self.assertIn("assets/library.js", page)
         self.assertTrue((tmp / "out" / "assets" / "library.css").exists())
+
+    def test_shared_store(self):
+        # A library reviewed in another's store is reviewed at that one's commit.
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "site.toml").write_text(SITE.replace('topics = "topics.toml"\n', "") + SHARED, encoding="utf-8")
+        ds = tmp / "dataset"
+        shutil.copytree(V / "fixture-b", ds)
+        meta = json.loads((ds / "meta.json").read_text())
+        meta["packages"] += [{"name": "Core", "rev": "C", "modules": 0, "requires": []},
+                             {"name": "Stat", "rev": "S", "modules": 0, "requires": []}]
+        (ds / "meta.json").write_text(json.dumps(meta))
+        build_library(LibraryOptions(config=tmp / "site.toml", dataset=ds, out=tmp / "out", source=V / "source-b"))
+        libs = json.loads((tmp / "out" / "data" / "library.json").read_text())["libraries"]
+        self.assertEqual([(x["name"], x["commit"], x["reviewCommit"]) for x in libs],
+                         [("Fix", "B", "B"), ("Core", "C", "C"), ("Stat", "S", "C")])
 
     def test_words(self):
         self.assertEqual(title_and_summary("**Track-and-Stop** [GK16, Theorem 14]. Let the arms be. More."),

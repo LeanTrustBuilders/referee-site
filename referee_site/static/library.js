@@ -208,7 +208,7 @@ async function renderCheck() {
 const SPLIT = '<!--lib-split-->';
 function storeCtx(name, recs = new Map()) {
   const row = byName.get(name), lib = libOf(row ? pkgOfRow(row) : '') || LIB.libraries[0];
-  return {repo: lib.store || S.issuesRepo, commit: lib.commit || S.commit, forms: S.forms, recs, nameLink: n => declLink(n),
+  return {repo: lib.store || S.issuesRepo, commit: lib.reviewCommit || S.commit, forms: S.forms, recs, nameLink: n => declLink(n),
     isProp: n => { const r = byName.get(n); return !!r && /Theorem|Lemma/.test(r[R.KIND]); }};
 }
 function declTop(name, row) {
@@ -292,9 +292,9 @@ async function renderLibDecl(name) {
 function copyInstructions(name) {
   const row = byName.get(name), ctx = storeCtx(name), lib = libOf(pkgOfRow(row)) || {};
   return `Review ${name} (${lib.name || ''}) for the Lean Machine Learning library site.\n` +
-    `Read its Lean statement and the definitions it rests on, at commit ${ctx.commit} of ${lib.repo || ''}, and decide whether it is correctly stated: ` +
+    `Read its Lean statement and the definitions it rests on, at commit ${lib.commit || S.commit} of ${lib.repo || ''}, and decide whether it is correctly stated: ` +
     `whether it says what it should, with the conventions, edge cases and generality of the literature.\n` +
-    `File your answer in the evidence store ${ctx.repo} with evidence-store's command line (https://github.com/LeanTrustBuilders/evidence-store): ` +
+    `File your answer in the evidence store ${ctx.repo} with evidence-store's command line (https://github.com/LeanTrustBuilders/evidence-store), with --commit ${ctx.commit}: ` +
     `an acceptance with your reasons, or a problem saying what is wrong. Give your tool and exact model.`;
 }
 

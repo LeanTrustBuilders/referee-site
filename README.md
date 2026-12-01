@@ -6,7 +6,7 @@ what the project claims, what changed, and who reviewed what. It is built from a
 evidence store (S3); it needs Python, not Lean.
 
 ```bash
-pip install git+https://github.com/LeanTrustBuilders/referee-site@v0.14.6
+pip install git+https://github.com/LeanTrustBuilders/referee-site@v0.14.7
 referee-site build --dataset DATASET --source CHECKOUT --out site/ --trust mathlib
 ```
 
@@ -137,7 +137,9 @@ project (the extractor's several roots), each a package of the dataset. It is th
 declaration pages included, with a layer that `site.toml` describes:
 
 - **libraries**: each package's name, repository, the evidence store its declarations are reviewed
-  in, how it is written (`kind`: `people`, `ai`, `other`) and a sentence on its process. A
+  in, how it is written (`kind`: `people`, `ai`, `other`) and a sentence on its process. Libraries
+  may share a store: its datasets are of the first one listed, and a review of a declaration of any
+  of them names that one's commit. A
   declaration's page shows its library, what it rests on by library and by review state, and asks
   "Is this correctly stated?", with Yes and No opening the form of its library's store;
 - **topics**: a topics file (evidence-core's `context`) maps folders of each library to subjects,
