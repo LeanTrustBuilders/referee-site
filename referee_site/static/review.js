@@ -33,8 +33,8 @@ const RV = (() => {
   // changes which declarations a claim requires.
   const SWITCHES = [['agents', 'reviews by AI agents'], ['staleUnderneath', 'reviews made before something underneath changed'],
     ['caveats', 'acceptances with caveats'], ['authors', 'authors reviewing their own declarations'],
-    ['imported', 'reviews from the other stores this one imports']];
-  const DEFAULT_POLICY = {agents: false, staleUnderneath: false, caveats: true, authors: true, imported: true, upstream: false};
+    ['imported', 'reviews from the other stores this one imports'], ['carried', 'reviews carried to this version by a bridge']];
+  const DEFAULT_POLICY = {agents: false, staleUnderneath: false, caveats: true, authors: true, imported: true, carried: true, upstream: false};
   const policyKey = p => SWITCHES.map(([k]) => p[k] ? '1' : '0').join('');
   const policyIndex = p => parseInt(policyKey(p), 2);
   const storeKey = repo => `referee-site:claim-policy:${repo}`;
@@ -46,11 +46,13 @@ const RV = (() => {
     uncounted: ['plain', 'not counted under your policy'], stale: ['warn', 'reviews out of date'], unreviewed: ['plain', 'not yet reviewed']};
   const WHY = {agents: 'reviewed only by AI agents, which your policy does not count',
     authors: 'reviewed only by its authors, which your policy does not count',
-    imported: 'reviewed only in other stores, which your policy does not count', policy: 'reviewed, but your policy counts none of its reviews'};
+    imported: 'reviewed only in other stores, which your policy does not count',
+    carried: 'reviewed only in earlier versions, its reviews carried by a bridge, which your policy does not count', policy: 'reviewed, but your policy counts none of its reviews'};
   // `imports`: the stores whose records the page shows beside those of its store, `storeName`, as
   // read ({repo, name, commit}).
-  function policyPanel(p, withUpstream = false, imports = [], storeName = '') {
-    const shown = SWITCHES.filter(([k]) => k !== 'imported' || imports.length);
+  // `carried`: how many reviews a bridge carried to this version (the switch shows only if any).
+  function policyPanel(p, withUpstream = false, imports = [], storeName = '', carried = 0) {
+    const shown = SWITCHES.filter(([k]) => (k !== 'imported' || imports.length) && (k !== 'carried' || carried));
     const all = withUpstream ? [...shown, ['upstream', 'require the upstream declarations to be reviewed here too']] : shown;
     const from = imports.length ? `<p class="muted small">Beside the records of the ${esc(storeName)} store: those of ${imports.map(i => `the <a href="https://github.com/${esc(i.repo)}">${esc(i.name)}</a> store${i.commit ? ` at <code>${esc(i.commit.slice(0, 12))}</code>` : ''}`).join(', ')} about the same declarations, marked with the store they come from.</p>` : '';
     return `<section class="cp-policy" id="policy"><h2>Whose reviews count</h2>
@@ -95,11 +97,14 @@ const RV = (() => {
   const inForce = r => r.inForce;
   // A tactic that fills one of the declaration's data arguments changed: not its meaning (S3's note).
   const defaultChip = r => r.defaultsChanged ? `<span class="chip warn" title="What fills one of its arguments when it is left out changed since this review; what it means did not">default changed</span>` : '';
+  // Carried to this version by a bridge: a theorem that the old version equals the new (S3's carry).
+  const RELATION = {defeq: 'definitionally equal', eq: 'equal', iff: 'equivalent', 'on-domain': 'equal on its domain', 'up-to': 'equal up to its relation'};
+  const carriedChip = r => r.carried ? `<a class="chip plain" href="https://github.com/${esc(r.carried.via.repo)}/tree/${esc(r.carried.via.commit)}" title="Made on an earlier version, carried to this one by ${esc(r.carried.via.theorem)}: the old version and the new are ${esc(RELATION[r.carried.relation] || r.carried.relation)}">carried by a bridge</a>` : '';
   function statusChip(r) {
-    if (r.status === 'current') return defaultChip(r);
+    if (r.status === 'current') return carriedChip(r) + defaultChip(r);
     if (r.status === 'stale') return `<span class="chip warn" title="The declaration was rewritten after this review">earlier version</span>`;
     if (r.status === 'stale-underneath') return `<span class="chip warn" title="The declaration reads the same, but something it rests on changed">changed underneath${r.changed?.length ? `: ${r.changed.map(n => n.split('.').pop()).map(esc).join(', ')}` : ''}</span>`;
-    if (r.status === 'renamed') return `<span class="chip plain">made on ${esc(r.renamedFrom || 'an earlier name')}</span>` + defaultChip(r);
+    if (r.status === 'renamed') return `<span class="chip plain">made on ${esc(r.renamedFrom || 'an earlier name')}</span>` + carriedChip(r) + defaultChip(r);
     return `<span class="chip warn">${esc(r.status)}</span>`;
   }
   function stateChip(r) {

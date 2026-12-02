@@ -111,6 +111,11 @@ and has no actions (its state is its store's to set), the reader's policy has on
 reviews from imported stores), and the Community page names each imported store and the commit it
 was read at.
 
+**Carried reviews.** A review made on an earlier version and carried to this one by a bridge (S3's
+carry: a theorem that the version reviewed equals this one) is current, with a chip naming the bridge
+and the relation it proves. Carried reviews count by default; when the site has any, the reader's
+policy has a switch to leave them out.
+
 ## One claim's page
 
 ```bash

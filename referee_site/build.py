@@ -539,6 +539,8 @@ def build(opt: Options) -> dict:
         # Community reviews: per claim, its coverage under each policy; per policy, what to review next.
         "community": {
             "records": sum(len(v) for v in threads.values()),
+            # reviews carried to this version by a bridge: the policy panel offers to leave them out
+            "carried": sum(1 for rows in ev.by_decl.values() for _, s in rows if s.carry is not None),
             "claims": {c: [{"covered": cov.is_covered, "members": len(cov.members), "reviewed": len(cov.covered),
                             "problems": len(cov.with_problems)} for cov in (coverage_of(ev, c, p) for p in POLICIES)]
                        for c in cl.names},

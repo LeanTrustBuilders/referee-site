@@ -387,10 +387,10 @@ class ClaimPageTests(unittest.TestCase):
             # evidence-core decided.
             self.assertEqual((rows[acc["id"]]["actions"], rows[prob["id"]]["actions"]), (["withdraw"], ["reopen"]))
             states = e["policy"]["states"]
-            self.assertEqual(len(states), 32)
-            self.assertEqual((states["00111"][F + "triple"], states["10111"][F + "triple"]), ("uncounted", "covered"))
-            self.assertEqual(e["policy"]["why"]["00111"][F + "triple"], "agents")
-            self.assertEqual(states["00111"][F + "triple_pos"], "covered")
+            self.assertEqual(len(states), 64)
+            self.assertEqual((states["001111"][F + "triple"], states["101111"][F + "triple"]), ("uncounted", "covered"))
+            self.assertEqual(e["policy"]["why"]["001111"][F + "triple"], "agents")
+            self.assertEqual(states["001111"][F + "triple_pos"], "covered")
 
 
 class KernelCheckTests(unittest.TestCase):
@@ -499,6 +499,33 @@ class AttributeTests(unittest.TestCase):
 class CommunityTests(unittest.TestCase):
     """The community's reviews on the site: per declaration, its threads and its state under every policy."""
 
+    def test_a_carried_review(self):
+        """A review of A's `double`, stale in B, carried to B by a bridge (S3's carry): current, counted
+        by default, not with carried reviews off, and shown with its bridge."""
+        from evidence_core import bridges as br
+        from evidence_core import records as evrec
+        from evidence_core.store import Store, default_config
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            store = Store.init(tmp / "evidence", default_config("owner/lib", "Fixture", "Fixture"))
+            person = {"kind": "person", "identity": {"kind": "github", "id": "alice"}}
+            [rev] = store.add([{"schema": evrec.SCHEMA, "kind": "review", "verdict": "accept",
+                                "subject": evrec.subject_from_decl(A.by_name[F + "double"], A),
+                                "by": person, "at": "2026-09-27T10:00:00Z"}])
+            via = {"repo": "owner/bridges", "commit": "c0ffee", "theorem": "Bridges.bridge.Fixture.double"}
+            bot = {"kind": "bot", "identity": {"kind": "github", "id": "bridges[bot]"}}
+            store.add([br.carry(rev, rev["subject"], B.by_name[F + "double"], B, via, "eq", bot, "2026-12-02T10:00:00Z")])
+            build(Options(dataset=V / "fixture-b", out=tmp / "site", source=V / "source-b", evidence=tmp / "evidence"))
+            site = json.loads((tmp / "site" / "data" / "site.json").read_text())
+            rows = {r[1]: r for r in json.loads((tmp / "site" / "data" / "decls.json").read_text())}
+            self.assertEqual(site["community"]["carried"], 1)
+            # the default policy (`001111`, index 15) counts it; with carried reviews off (`001110`), not
+            self.assertEqual((rows[F + "double"][14][15], rows[F + "double"][14][14]), ("c", "u"))
+            entries = {e["name"]: e for p in (tmp / "site" / "data" / "m").glob("*.json") for e in json.loads(p.read_text())}
+            [r] = [r for r in entries[F + "double"]["records"] if r["kind"] == "review"]
+            self.assertEqual((r["status"], r["carried"]["via"], r["carried"]["relation"]), ("current", via, "eq"))
+            self.assertEqual(entries[F + "double"]["why"]["001110"], "carried")
+
     def test_states_threads_and_the_community_page(self):
         from evidence_core import records as evrec
         from evidence_core.store import Store, default_config
@@ -516,16 +543,16 @@ class CommunityTests(unittest.TestCase):
             site = json.loads((tmp / "site" / "data" / "site.json").read_text())
             rows = {r[1]: r for r in json.loads((tmp / "site" / "data" / "decls.json").read_text())}
             # Reviewed only by an AI agent: uncounted unless the policy counts agents (the first switch).
-            self.assertEqual(rows[F + "triple"][14], "u" * 16 + "c" * 16)
-            self.assertEqual(rows[F + "double"][14], "n" * 32)
+            self.assertEqual(rows[F + "triple"][14], "u" * 32 + "c" * 32)
+            self.assertEqual(rows[F + "double"][14], "n" * 64)
             entries = {e["name"]: e for p in (tmp / "site" / "data" / "m").glob("*.json") for e in json.loads(p.read_text())}
             kinds = sorted(r["kind"] for r in entries[F + "triple"]["records"])
             self.assertEqual(kinds, ["comment", "review"])
-            self.assertEqual(entries[F + "triple"]["why"]["00111"], "agents")
+            self.assertEqual(entries[F + "triple"]["why"]["001111"], "agents")
             k = site["community"]["claims"][F + "triple_pos"]
-            self.assertEqual(len(k), 32)
-            self.assertFalse(k[7]["covered"])                               # the default policy: agents not counted
-            self.assertIn(F + "triple", [n for n, _ in site["community"]["queue"][7]])
+            self.assertEqual(len(k), 64)
+            self.assertFalse(k[15]["covered"])                              # the default policy: agents not counted
+            self.assertIn(F + "triple", [n for n, _ in site["community"]["queue"][15]])
             ev = json.loads((tmp / "site" / "data" / "evidence.json").read_text())
             self.assertEqual(len(ev["records"]), 2)
             self.assertEqual(site["formOptions"]["categories"]["edge-cases"], "different edge cases")
@@ -556,16 +583,16 @@ class CommunityTests(unittest.TestCase):
             self.assertEqual((site["storeName"], site["imports"]),
                              ("Fixture", [{"repo": "other/lib", "name": "Other", "commit": "abc", "records": 1}]))
             rows = {r[1]: r for r in json.loads((tmp / "site" / "data" / "decls.json").read_text())}
-            # Counted under the default policy (index 7, `00111`), not with imported reviews off (`00110`).
-            self.assertEqual((rows[F + "triple_pos"][14][7], rows[F + "triple_pos"][14][6]), ("c", "u"))
+            # Counted under the default policy (index 15, `001111`), not with imported reviews off (`001101`).
+            self.assertEqual((rows[F + "triple_pos"][14][15], rows[F + "triple_pos"][14][13]), ("c", "u"))
             [r] = [r for r in json.loads((tmp / "site" / "data" / "evidence.json").read_text())["records"] if r["id"] == acc["id"]]
             self.assertEqual((r["source"], r["actions"]), ({"repo": "other/lib", "name": "Other"}, []))
             build_claim(ClaimOptions(dataset=V / "fixture-b", out=tmp / "claim", store=tmp / "evidence",
                                      imports=tmp / "cache", source=V / "source-b"))
             data = json.loads((tmp / "claim" / "data" / "evidence.json").read_text())
             self.assertEqual((data["store"]["name"], data["imports"][0]["name"]), ("Fixture", "Other"))
-            self.assertEqual(data["policy"]["states"]["00111"][F + "triple_pos"], "covered")
-            self.assertEqual(data["policy"]["why"]["00110"][F + "triple_pos"], "imported")
+            self.assertEqual(data["policy"]["states"]["001111"][F + "triple_pos"], "covered")
+            self.assertEqual(data["policy"]["why"]["001101"][F + "triple_pos"], "imported")
 
 
 if __name__ == "__main__":

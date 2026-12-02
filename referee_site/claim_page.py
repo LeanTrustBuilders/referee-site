@@ -123,6 +123,7 @@ def build_claim(opt: ClaimOptions) -> dict:
         "forms": FORMS if store else {}, "order": order, "upstream": upstream,
         "packages": sorted({d.package for d in closure if not d.is_project}),
         "records": rows, "orphans": len(ev.orphans),
+        "carried": sum(1 for rows_ in ev.by_decl.values() for _, s in rows_ if s.carry is not None),
         "policy": {"switches": list(POLICY_SWITCHES), "states": states, "why": why},
         "imports": [{"repo": i["repo"], "name": i["name"], "commit": i["commit"], "records": i["records"]}
                     for i in imported.read] if imported else [],
