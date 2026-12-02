@@ -127,7 +127,9 @@ function anatomy(e) {
     }
     main.push(i);
   });
-  const code = b => `<code>${b.name ? esc(b.name) + ' : ' : ''}${withRefs(b.type, b.typeRefs)}</code>`;
+  // A default, as the source writes it: `(n : ℕ := 0)`, `(μ : Measure α := by volume_tac)`.
+  const dflt = b => b.default ? ` := ${esc(b.default)}` : '';
+  const code = b => `<code>${b.name ? esc(b.name) + ' : ' : ''}${withRefs(b.type, b.typeRefs)}${dflt(b)}</code>`;
   const gloss = h => h ? `<span class="gloss" data-g="${esc(h)}"></span>` : '';
   const line = i => {
     const b = bs[i], ins = attached.get(i) || [];
@@ -143,7 +145,7 @@ function anatomy(e) {
     h += box('Result', st.conclusion, st.conclusionRefs, st.conclusionHead);
     if (st.value) h += box('Body', st.value, st.valueRefs);
     for (const [key, label] of [['fields', 'Fields'], ['constructors', 'Constructors']])
-      if (st[key]) h += `<div class="k">${label}</div><div class="v">${st[key].map(f => `<div class="arow"><code>${esc(f.name)} : ${withRefs(f.type, f.typeRefs)}</code></div>`).join('')}</div>`;
+      if (st[key]) h += `<div class="k">${label}</div><div class="v">${st[key].map(f => `<div class="arow"><code>${esc(f.name)} : ${withRefs(f.type, f.typeRefs)}${dflt(f)}</code></div>`).join('')}</div>`;
   }
   return h + '</div>';
 }

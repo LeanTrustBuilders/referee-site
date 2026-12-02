@@ -9,7 +9,7 @@
 const hook = name => (window.refereeHooks || {})[name];
 
 const CHANGE_LABEL = {statement: 'statement changed', body: 'body changed', underneath: 'meaning changed underneath',
-  proof: 'proof changed', renamed: 'renamed', added: 'new', removed: 'removed'};
+  default: 'default changed', proof: 'proof changed', renamed: 'renamed', added: 'new', removed: 'removed'};
 
 
 /* ---------- numbering and links ---------- */
@@ -768,7 +768,7 @@ function renderBrowse() {
     const draw = () => {
       const q = $('#bq').value.trim().toLowerCase(), k = $('#bk').value, c = $('#bc').value, s = $('#bs').value, rv = $('#br')?.value || '', v = $('#bv').value;
       let rows = D.filter(r => (!q || r[R.NAME].toLowerCase().includes(q) || (S.modules[r[R.MOD]]?.short || '').toLowerCase().includes(q)) && (!k || r[R.KIND] === k) && (!c || chOf(r) === c)
-        && (!s || (s === 'sorry') === !!r[R.SORRY]) && (!rv || (rv === 'reread' ? ['statement', 'body', 'underneath', 'added', 'renamed'].includes(r[R.CHANGE]) : r[R.CHANGE] === rv))
+        && (!s || (s === 'sorry') === !!r[R.SORRY]) && (!rv || (rv === 'reread' ? ['statement', 'body', 'underneath', 'default', 'added', 'renamed'].includes(r[R.CHANGE]) : r[R.CHANGE] === rv))
         && (!v || (v === 'beneath' ? beneath(r[R.ID]).covered : community() ? stateOf(r) === v : v === 'unread' ? !verdictOf(r[R.NAME]).verdict : verdictOf(r[R.NAME]).verdict === v)));
       const key = {name: r => r[R.NAME], kind: r => r[R.KIND], mod: r => S.modules[r[R.MOD]]?.short || '', deps: r => r[R.DEPS], ext: r => r[R.EXT], change: r => r[R.CHANGE], verdict: r => community() ? stateOf(r) : verdictOf(r[R.NAME]).verdict || ''}[sort[0]];
       rows.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * sort[1]; });
@@ -850,11 +850,12 @@ function renderChanges() {
       <p>Show what has changed since <select id="since">${bs.slice(0, -1).map((b, i) => `<option value="${i}" ${i === bs.length - 2 ? 'selected' : ''}>${esc(b.label)}${b.date ? ' — ' + esc(b.date) : ''}</option>`).join('')}</select></p><div id="sincelist"></div>`;
   }
   h += `<hr><h2>Since the previous build, in detail</h2>`;
-  const reread = (cnt.statement || 0) + (cnt.body || 0) + (cnt.underneath || 0) + (cnt.added || 0);
+  const reread = (cnt.statement || 0) + (cnt.body || 0) + (cnt.underneath || 0) + (cnt.default || 0) + (cnt.added || 0);
   h += `<p><b>${reread ? `${plural(reread, 'declaration needs', 'declarations need')} re-reading.` : 'Nothing is new or has changed meaning since the baseline.'}</b></p>`;
   h += section('statement', 'Statement changes', 'The declaration itself was rewritten, and what it states reads differently. Re-read it.');
   h += section('body', 'Body changes', 'A definition rewritten while its statement reads the same: what it means moved through its body. Re-read it.');
   h += section('underneath', 'Meaning changed underneath', 'Written the same, but something its statement rests on was rewritten — the page of each names what. Indirect invalidation: a statement that reads the same byte for byte no longer means what it meant.');
+  h += section('default', 'Default changes', 'The same meaning, but what fills one of its arguments when it is left out changed: a tactic default, such as <code>by volume_tac</code>. Re-read the signature.');
   h += section('added', 'New declarations', 'Not there at the baseline.');
   h += section('renamed', 'Renamed', 'Gone under the old name, present under a new one with the same meaning. A verdict made under the old name still applies.');
   h += section('removed', 'Removed', 'No declaration has the old name or the old meaning.');

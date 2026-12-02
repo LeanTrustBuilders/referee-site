@@ -93,11 +93,13 @@ const RV = (() => {
 
   /* ---------- a thread: a review, its replies and what happened to it ---------- */
   const inForce = r => r.inForce;
+  // A tactic that fills one of the declaration's data arguments changed: not its meaning (S3's note).
+  const defaultChip = r => r.defaultsChanged ? `<span class="chip warn" title="What fills one of its arguments when it is left out changed since this review; what it means did not">default changed</span>` : '';
   function statusChip(r) {
-    if (r.status === 'current') return '';
+    if (r.status === 'current') return defaultChip(r);
     if (r.status === 'stale') return `<span class="chip warn" title="The declaration was rewritten after this review">earlier version</span>`;
     if (r.status === 'stale-underneath') return `<span class="chip warn" title="The declaration reads the same, but something it rests on changed">changed underneath${r.changed?.length ? `: ${r.changed.map(n => n.split('.').pop()).map(esc).join(', ')}` : ''}</span>`;
-    if (r.status === 'renamed') return `<span class="chip plain">made on ${esc(r.renamedFrom || 'an earlier name')}</span>`;
+    if (r.status === 'renamed') return `<span class="chip plain">made on ${esc(r.renamedFrom || 'an earlier name')}</span>` + defaultChip(r);
     return `<span class="chip warn">${esc(r.status)}</span>`;
   }
   function stateChip(r) {
