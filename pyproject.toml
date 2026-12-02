@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "referee-site"
-version = "0.16.0"
+version = "0.17.0"
 description = "A Referee-style site for a Lean library, built from an S2 dataset and S3 evidence"
 requires-python = ">=3.11"
 license = {text = "Apache-2.0"}
-dependencies = ["evidence-core[yaml] @ git+https://github.com/LeanTrustBuilders/evidence-core@v0.19.0",
-                "evidence-store @ git+https://github.com/LeanTrustBuilders/evidence-store@v0.9.0"]
+dependencies = ["evidence-core[yaml] @ git+https://github.com/LeanTrustBuilders/evidence-core@v0.20.0",
+                "evidence-store @ git+https://github.com/LeanTrustBuilders/evidence-store@v0.10.0"]
 
 [project.scripts]
 referee-site = "referee_site.__main__:main"
