@@ -88,6 +88,8 @@ class LibraryTests(unittest.TestCase):
         # The library names a claim (an `@[claim]`): a topic's main results are its claims, and only them.
         self.assertTrue(lib["claimed"])
         self.assertEqual((t["results"], u["results"]), (["Fixture.triple_pos"], []))
+        # Its key notions are then the definitions its claims are stated with.
+        self.assertEqual((t["notions"], t["stated"], u["stated"]), (["Fixture.triple"], True, False))
         # A topic counts its subtopics' files too.
         self.assertEqual(t["files"]["Fix"], len(t["modules"]) + len(u["modules"]))
         self.assertEqual(u["files"]["Fix"], len(u["modules"]))
@@ -119,20 +121,32 @@ class LibraryTests(unittest.TestCase):
                          [("Fix", "B", "B"), ("Core", "C", "C"), ("Stat", "S", "C")])
 
     def test_claims_of_imported_stores(self):
-        # The claims of a library reviewed in a store the site's store imports are its topics' too,
-        # after the site's own; a name the dataset does not have is left out.
+        # The claims of a library reviewed in a store the site's store imports are its topics' too; a
+        # topic lists them library by library in the site's order, here Core's before Fix's, and a
+        # name the dataset does not have is left out. Its key notions are the definitions they are
+        # stated with, its own first.
         tmp = Path(tempfile.mkdtemp())
-        (tmp / "site.toml").write_text(SITE + SHARED, encoding="utf-8")
+        (tmp / "site.toml").write_text(SITE.replace('[[library]]\nname = "Fix"', SHARED.strip() + '\n[[library]]\nname = "Fix"'),
+                                       encoding="utf-8")
         (tmp / "topics.toml").write_text(TOPICS, encoding="utf-8")
+        ds = tmp / "dataset"
+        shutil.copytree(V / "fixture-b", ds)
+        rows = [json.loads(line) for line in (ds / "decls.jsonl").read_text().splitlines()]
+        for row in rows:
+            if row["name"] == "Fixture.double_zero":
+                row["package"] = "Core"
+        (ds / "decls.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
         Store.init(tmp / "evidence", {**default_config("test/fixture", "Fixture", "Fixture"),
                                       "imports": [{"repo": "test/core-evidence"}]})
         Store.init(tmp / "cache" / "test" / "core-evidence" / "evidence",
                    {**default_config("test/core", "Core", "Core"),
-                    "claims": ["Fixture.isDouble_double", "Fixture.missing", "Fixture.triple_pos"]})
-        build_library(LibraryOptions(config=tmp / "site.toml", dataset=V / "fixture-b", out=tmp / "out",
+                    "claims": ["Fixture.isDouble_double", "Fixture.missing", "Fixture.triple_pos", "Fixture.double_zero"]})
+        build_library(LibraryOptions(config=tmp / "site.toml", dataset=ds, out=tmp / "out",
                                      source=V / "source-b", evidence=tmp / "evidence", imports=tmp / "cache"))
         t, u = json.loads((tmp / "out" / "data" / "library.json").read_text())["topics"]
-        self.assertEqual((t["results"], u["results"]), (["Fixture.triple_pos"], ["Fixture.isDouble_double"]))
+        self.assertEqual((t["results"], u["results"]),
+                         (["Fixture.double_zero", "Fixture.triple_pos"], ["Fixture.isDouble_double"]))
+        self.assertEqual((t["notions"], u["notions"]), (["Fixture.double", "Fixture.triple"], ["Fixture.IsDouble", "Fixture.double"]))
         ld = json.loads((tmp / "out" / "data" / "library-decls.json").read_text())
         self.assertEqual(ld["Fixture.isDouble_double"]["topic"], "uses")
 

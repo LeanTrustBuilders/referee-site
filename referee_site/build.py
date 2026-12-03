@@ -176,6 +176,10 @@ def build(opt: Options) -> dict:
         in_modules = len(seeds)
         if not seeds:
             raise SystemExit(f"--modules: no declaration in {', '.join(opt.modules)}")
+        # A store shared by several libraries names the claims of each: a slice keeps those of the
+        # packages its modules belong to.
+        packages = {ds.by_name[n].package for n in seeds}
+        cl.claims = [c for c in cl.claims if not c.found or ds.by_name[c.decl].package in packages]
         seeds += [c for c in cl.names if c not in set(seeds)]
         scope_ids, pulled = analysis.claim_scope(ds, seeds)
     elif mode != "full":

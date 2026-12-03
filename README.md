@@ -60,7 +60,8 @@ Outputs: `site` and `dataset`. With `dataset:`, it builds from a dataset already
 `--claims-only` builds the site for the claims and what their **statements** rest on, plus the
 theorems that specify, exemplify or characterize a definition in that set, closed again to a
 fixpoint: what a reader judging a claim needs, without the proof machinery. `--only DECL` does the
-same for one declaration, and `--modules` for some modules. Every count on a scoped site is over the
+same for one declaration, and `--modules` for some modules, with the claims of their packages (a
+store shared by several libraries names the others' too). Every count on a scoped site is over the
 scope, and the home page says so.
 
 ## Graphs
@@ -150,10 +151,11 @@ declaration pages included, with a layer that `site.toml` describes:
 - **topics**: a topics file (evidence-core's `context`) maps folders of each library to subjects,
   listed by section on the home page, each page with its key notions and main results in words (the
   docstrings' titles and first sentences, or what the modules' main sections say of them). When the
-  libraries name claims, a topic's main results are its claims and only them: the site's library's
-  (its store's, `formalization.yaml`, Comparator configs, `@[claim]`), then those listed by the store
-  of each other library that the site's store imports; otherwise, every result the modules' main
-  sections name;
+  libraries name claims, a topic's main results are its claims and only them, library by library in
+  the site's order: the site's library's (its store's, `formalization.yaml`, Comparator configs,
+  `@[claim]`) and those listed by the store of each other library that the site's store imports. A
+  topic with claims has as key notions the definitions of the libraries its claims are stated with,
+  its own first (at most 8). Otherwise, every definition and result the modules' main sections name;
 - **context**: Literature Links annotations (a page per work, its results and what formalizes
   them), the papers built on the libraries, and plans (roadmaps, each item with what cites the
   results it asks for);

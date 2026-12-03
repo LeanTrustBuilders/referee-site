@@ -10,9 +10,11 @@ configuration file describes (``site.toml``):
 * the topics (evidence-core's ``context``): which folders of which library make up each subject.
   A topic's main results are the claims of its modules, when the libraries name claims: those
   ``build`` resolves for the site's library (its store's ``claims``, ``formalization.yaml``,
-  Comparator configs, ``@[claim]``), then those the store of each other library lists, when the
-  site's store imports it. A site whose libraries name none lists what its modules' main sections
-  name instead;
+  Comparator configs, ``@[claim]``) and those the store of each other library lists, when the
+  site's store imports it, library by library in the site's order. A topic with claims has as key
+  notions the definitions of the libraries that its claims' statements mention, its own first. A
+  site whose libraries name no claims lists what the modules' main sections name instead, and so
+  does a topic without claims for its key notions;
 * the context: Literature Links annotations, the papers built on the libraries, and the plans;
 * the site's look: its title, navigation, and how to contribute.
 
@@ -54,6 +56,10 @@ class LibraryOptions:
     plans: Path | None = None
     ledger: Path | None = None
 
+
+# What a key notion is written with, and how many a topic lists when its claims name them.
+DEFINITION_KEYWORDS = frozenset({"def", "abbrev", "structure", "class", "inductive", "irreducible_def"})
+NOTIONS = 8
 
 BOLD_LEAD = re.compile(r"^\s*\*\*(.+?)\*\*\.?\s*")
 # The names a main-section item opens with, before what it says of them: "`ucb K c`, `ucb'`: …".
@@ -139,14 +145,30 @@ def build_library(opt: LibraryOptions) -> dict:
     names = {d.name for d in project}
     in_ds = {d.name for d in ds.decls}
 
-    # --- the claims: what the libraries put forward as their main results, in the order named ------
+    # --- the claims: what the libraries put forward as their main results, library by library in the
+    # site's order, each library's in the order its store names them ---------------------------------
     claimed = [c["decl"] for c in site["claims"]["claims"] if c.get("found", True)]
     claimed = [n for n in dict.fromkeys(claimed + imported_claims(opt, libraries, first)) if n in names]
+    rank = {lib["package"]: i for i, lib in enumerate(libraries)}
+    claimed.sort(key=lambda n: rank.get(ds.by_name[n].package, len(rank)))
     claims_of: dict[str, list[str]] = defaultdict(list)
     for n in claimed:
         tid = tm.of_module.get(ds.by_name[n].module)
         if tid:
             claims_of[tid].append(n)
+    statement = ds.edges("statement") if any(e["name"] == "statement" for e in ds.meta.get("edges", [])) else {}
+    by_id = {d.id: d for d in ds.decls}
+
+    def stated_with(claims: list[str], mods: set[str]) -> list[str]:
+        """The definitions of the libraries that the statements of ``claims`` mention: those of the
+        modules ``mods`` first, then the more claims mention one the earlier, at most ``NOTIONS``."""
+        count: dict[str, int] = {}
+        for n in claims:
+            for i in dict.fromkeys(statement.get(ds.by_name[n].id, [])):
+                d = by_id.get(i)
+                if d is not None and d.name in names and keyword.get(d.name) in DEFINITION_KEYWORDS:
+                    count[d.name] = count.get(d.name, 0) + 1
+        return sorted(count, key=lambda n: (ds.by_name[n].module not in mods, -count[n]))[:NOTIONS]
 
     # --- what each declaration is said to be ---------------------------------------------------------
     mdocs = docs_mod.module_docs(ds)
@@ -217,10 +239,14 @@ def build_library(opt: LibraryOptions) -> dict:
         results = linked + [n for n in results if n not in lit.by_decl]
         for n in notions + results:
             entry(n)
+        stated = False
         if claimed:
-            # The libraries name their main results: a topic lists its claims, and only them.
+            # The libraries name their main results: a topic lists its claims, and only them, and,
+            # when it has some, as its key notions the definitions they are stated with (its own first).
             results = claims_of.get(t["id"], [])
-            for n in results:
+            if results:
+                notions, stated = stated_with(results, set(mods)), True
+            for n in notions + results:
                 entry(n)
         per_lib: dict[str, int] = defaultdict(int)
         for mod in mods:
@@ -233,6 +259,7 @@ def build_library(opt: LibraryOptions) -> dict:
             "roadmap": t.get("roadmap"), "modules": [mod_index[m] for m in mods if m in mod_index],
             "files": dict(per_lib), "notions": notions[:40], "results": results[:60],
             "moreNotions": max(0, len(notions) - 40), "moreResults": max(0, len(results) - 60),
+            "stated": stated,
         })
     # A topic's files, its subtopics' included (no module is in two topics), library by library in
     # the site's order.

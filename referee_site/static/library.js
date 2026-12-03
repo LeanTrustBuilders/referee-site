@@ -98,7 +98,8 @@ function renderTopic(id) {
   if (overview) h += section('Overview', overview);
   const kids = LIB.topics.filter(x => x.parent === id);
   if (kids.length) h += section('Subtopics', `<div class="lib-grid">${kids.map(topicCard).join('')}</div>`);
-  h += section('Key notions', declList(t.notions, t.moreNotions), ' <span class="lib-label">each says who wrote it: its library</span>');
+  h += section('Key notions', t.stated && !t.notions.length ? '<p class="muted">Its main results are stated with upstream definitions only, such as Mathlib\'s.</p>' : declList(t.notions, t.moreNotions),
+    ` <span class="lib-label">${t.stated ? 'what its main results are stated with' : 'each says who wrote it: its library'}</span>`);
   // A site whose libraries name claims lists a topic's claims only, and says where the rest are.
   if (!LIB.claimed) h += section('Main results', declList(t.results, t.moreResults));
   else if (t.results.length) h += section('Main results', declList(t.results, t.moreResults), ' <span class="lib-label">the results its library puts forward</span>');

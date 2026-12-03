@@ -110,6 +110,19 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 build(Options(dataset=V / "fixture-b", out=out, modules=["Fixture.Nope"]))
 
+            # A slice keeps the claims of its own packages only: a store shared with another library
+            # names that one's too.
+            self.assertEqual([c["decl"] for c in site["claims"]["claims"]], [F + "triple_pos"])
+            other = Path(tmp) / "other"
+            shutil.copytree(V / "fixture-b", other)
+            rows = [json.loads(line) for line in (other / "decls.jsonl").read_text().splitlines()]
+            for row in rows:
+                if row["name"] == F + "triple_pos":
+                    row["package"] = "Other"
+            (other / "decls.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            build(Options(dataset=other, out=out, source=V / "source-b", modules=["Fixture.Uses"]))
+            self.assertEqual(json.loads((out / "data" / "site.json").read_text())["claims"]["claims"], [])
+
 
 class AssetTests(unittest.TestCase):
     def test_assets_are_versioned_by_their_content(self):
