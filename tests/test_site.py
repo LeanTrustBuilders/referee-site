@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,7 +25,6 @@ from evidence_core import ledger as ledger_mod
 
 from referee_site import Options, build
 from referee_site.build import shard_of
-from referee_site.trust_index import IndexOptions, build_index
 
 V = Path(__file__).parent / "vectors"
 A, B = Dataset.load(V / "fixture-a"), Dataset.load(V / "fixture-b")
@@ -243,101 +241,6 @@ class UpstreamGraphTests(unittest.TestCase):
             self.assertEqual(read("site.json")["upstreamGraph"]["follow"], None)
             self.assertNotIn("Nat.add", {n for n, _, _ in up["nodes"].values()})
             self.assertTrue(all(s.startswith(F) for s in edges))
-
-
-class TrustIndexTests(unittest.TestCase):
-    """The index trust-web reads, written from a dataset and evidence."""
-
-    def test_graph_code_and_marks(self):
-        from evidence_core import records as evrec
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            # Reviews made at A: `triple` is unchanged in B, `double` rewritten.
-            ev = tmp / "evidence.jsonl"
-            recs = [evrec.with_id({"schema": evrec.SCHEMA, "kind": "review", "verdict": "accept",
-                                   "subject": evrec.subject_from_decl(A.by_name[F + n], A),
-                                   "by": {"kind": "person", "identity": {"kind": "github", "id": "someone"}},
-                                   "at": "2026-09-01T00:00:00Z", "text": "read it"})
-                    for n in ("triple", "double", "triple_one")]
-            # A withdrawn review is no mark.
-            recs.append(evrec.with_id({"schema": evrec.SCHEMA, "kind": "status", "target": recs[2]["id"],
-                                       "state": "withdrawn", "by": recs[2]["by"], "at": "2026-09-02T00:00:00Z"}))
-            ev.write_text("".join(json.dumps(r) + "\n" for r in recs))
-            r = build_index(IndexOptions(dataset=V / "fixture-b-closure", out=tmp, name="fx", evidence=ev,
-                                         trust=["lean4"], decl_url="../site/#/d/{name}"))
-            out = tmp / "fx"
-            meta = json.loads((out / "meta.json").read_text())
-            decls = [json.loads(l) for l in (out / "decls.jsonl").read_text().splitlines()]
-            ids = {d["name"]: d["id"] for d in decls}
-            self.assertEqual(meta["declCount"], len(decls))
-            self.assertEqual(meta["source"]["upstreamClosure"]["follow"], "term")
-            # trust's certificate hash is the dataset's proof-relevant (content) hash.
-            self.assertEqual((meta["hasHashes"], meta["hasher"]), (True, "ltb-content/1"))
-            self.assertEqual(decls[ids[F + "double"]]["hash"], B.by_name[F + "double"].content)
-            pairs = lambda f: [tuple(p) for p in struct.iter_unpack("<ii", (out / f).read_bytes())]
-            stmt, body = pairs("stmt-edges.bin"), pairs("body-edges.bin")
-            self.assertEqual((len(stmt), len(body)), (meta["stmtEdgeCount"], meta["bodyEdgeCount"]))
-            # Statement edges leave upstream declarations too; body edges only leave data.
-            self.assertIn((ids["instHAdd"], ids["HAdd"]), stmt)
-            # A projection is not a declaration: it is looked through, to its structure.
-            self.assertNotIn("HAdd.hAdd", ids)
-            self.assertIn((ids[F + "one"], ids[F + "one_pos'"]), body)
-            self.assertFalse([s for s, _ in body if decls[s]["isProp"]])
-            self.assertFalse(set(body) & set(stmt))
-            # Code: a signature with its keyword, UTF-16 references, and a body for data.
-            code = {}
-            for f in (out / "code").glob("*.jsonl"):
-                for l in f.read_text().splitlines():
-                    row = json.loads(l)
-                    code[row["id"]] = row
-            dz = code[ids[F + "double_zero"]]
-            self.assertTrue(dz["signature"]["text"].startswith("theorem "))
-            self.assertIsNone(dz["value"])
-            # `double 0` prints as `𝟚0` (Fixture.Notation), and `𝟚` is two UTF-16 code units.
-            ref = next(x for x in dz["signature"]["refs"] if x["name"] == F + "double")
-            units = dz["signature"]["text"].encode("utf-16-le")
-            self.assertEqual(units[2 * ref["start"]:2 * ref["stop"]].decode("utf-16-le"), "𝟚")
-            self.assertEqual(code[ids[F + "Pos"]]["value"]["text"].splitlines()[0].strip(), "val : Nat")
-            self.assertTrue(code[ids["Nat.add"]]["value"]["text"])
-            # Marks.
-            marks = json.loads((out / "marks.json").read_text())
-            self.assertEqual([m["name"] for m in marks["trusted"]], [F + "triple"])
-            status = {m["name"]: m["status"] for m in marks["protected"]}
-            self.assertEqual(status, {F + "triple": "unchanged", F + "double": "changed"})
-            chars = {c["definition"]: set(c["theorems"]) for c in marks["characterizations"]}
-            self.assertEqual(chars[F + "double"], {F + "double_triple", F + "isDouble_double", F + "IsDouble.unique"})
-            self.assertEqual(marks["trustedPackages"], ["lean4"])
-            self.assertEqual((r["trusted"], r["reviewed"]), (1, 2))
-
-    def test_a_slice_of_modules(self):
-        """With `modules`: the modules' declarations and what trust-web reaches from them, renumbered."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            r = build_index(IndexOptions(dataset=V / "fixture-b-closure", out=tmp, name="fx", modules=["Fixture.Uses"]))
-            out = tmp / "fx"
-            decls = [json.loads(l) for l in (out / "decls.jsonl").read_text().splitlines()]
-            ids = {d["name"]: d["id"] for d in decls}
-            self.assertEqual([d["id"] for d in decls], list(range(len(decls))))
-            self.assertLess(len(decls), len(B.decls))
-            ds = Dataset.load(V / "fixture-b-closure")
-            uses = {d.name for d in ds.decls if d.module == "Fixture.Uses"}
-            self.assertTrue(uses and uses <= set(ids))
-            # what they reach, not what reaches them
-            self.assertIn(F + "double", ids)
-            self.assertNotIn(F + "IsSmall", ids)
-            pairs = lambda f: [tuple(p) for p in struct.iter_unpack("<ii", (out / f).read_bytes())]
-            self.assertTrue(all(s < len(decls) and t < len(decls) for s, t in pairs("stmt-edges.bin") + pairs("body-edges.bin")))
-            code_ids, refs = set(), set()
-            for f in (out / "code").glob("*.jsonl"):
-                for l in f.read_text().splitlines():
-                    row = json.loads(l)
-                    code_ids.add(row["id"])
-                    refs.update(x["name"] for x in row["signature"]["refs"] + ((row["value"] or {}).get("refs") or []))
-            self.assertEqual(code_ids, set(range(len(decls))))
-            self.assertTrue(refs <= set(ids))
-            meta = json.loads((out / "meta.json").read_text())
-            self.assertEqual((meta["declCount"], meta["source"]["modules"], r["decls"]), (len(decls), ["Fixture.Uses"], len(decls)))
-            self.assertIn(meta["start"], uses)
 
 
 class ClaimPageTests(unittest.TestCase):

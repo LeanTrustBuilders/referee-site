@@ -103,8 +103,8 @@ the site is built, and the page shows the reader's choice. The **Community** pag
 coverage under it, what to review next, the reviewers and the activity.
 
 **Imported stores.** A store can import others (`imports` in its `store.json`, S3's "Imported
-records"): with `--imports DIR`, where `evidence-store fetch-imports` fetched them, the site, the
-claim page and the trust index also show those stores' records about the declarations here. A review
+records"): with `--imports DIR`, where `evidence-store fetch-imports` fetched them, the site and the
+claim page also show those stores' records about the declarations here. A review
 of a Mathlib definition made in another library's store then appears on this library's Mathlib
 declarations. Each such record says which store it comes from, by the name its `store.json` gives,
 and has no actions (its state is its store's to set), the reader's policy has one more switch (count
@@ -159,25 +159,6 @@ Search works in words, over topics, declarations, works, papers and plans. The s
 declaration is taken apart as on every page here, with a sentence under each assumption by default;
 its graph has a band per library. `#/check` lists what the context says that the dataset does not
 bear out.
-
-## The trust index
-
-`referee-site trust-index` writes the index that [trust-web](https://github.com/LeanTrustBuilders/trust-web)
-reads, from the same dataset and evidence:
-
-```bash
-referee-site trust-index --dataset DATASET --out trust-web/public/index --name mylib \
-  --evidence evidence.jsonl --trust mathlib --decl-url "../site/#/d/{name}"
-```
-
-trust-web walks a declaration's definitional dependencies into the libraries underneath, so the
-dataset should be extracted with `--upstream-closure term`. `--modules PREFIX` (repeatable) keeps the declarations
-of those modules and everything trust-web reaches from them, for a slice of a large library. `--body term` (the default) gives
-everything a definition's value mentions; `--body meaning`, only its data. An accepted review that
-still applies marks its declaration trusted; every reviewed declaration is listed with its status;
-`@[specifies]` and `@[characterization]` theorems characterize their definitions; `--trust` packages
-are trusted wholesale. Declarations carry the content hash under its hasher's name
-(`ltb-content/1`), which is how trust-web keys certificates.
 
 ## Provenance
 

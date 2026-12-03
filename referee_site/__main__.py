@@ -1,5 +1,4 @@
 """referee-site build --dataset DIR --out DIR [--source DIR] [options]
-referee-site trust-index --dataset DIR --out DIR [options]
 referee-site claim --dataset DIR --store evidence/ --out DIR [options]
 referee-site library --config site.toml --dataset DIR --out DIR [options]
 
@@ -70,21 +69,6 @@ def main(argv: list[str] | None = None) -> int:
     lb.add_argument("--papers", type=Path, help="the papers built on the libraries (JSON)")
     lb.add_argument("--plans", type=Path, help="the roadmaps (JSON)")
     lb.add_argument("--ledger", type=Path, help="the provenance ledger")
-    ti = sub.add_parser("trust-index", help="write the index trust-web reads")
-    ti.add_argument("--dataset", type=Path, required=True, help="the dataset (S2) of the library")
-    ti.add_argument("--out", type=Path, required=True, help="the directory indexes are written under")
-    ti.add_argument("--name", default="", help="the index's name, trust-web's ?repo= (default: the package)")
-    ti.add_argument("--evidence", type=Path, help="published evidence records (S3, JSON lines)")
-    ti.add_argument("--imports", type=Path, help="where the stores the evidence store imports were fetched (evidence-store fetch-imports)")
-    ti.add_argument("--body", choices=["term", "meaning"], default="term",
-                    help="body edges: everything a definition's value mentions, as trust has it (term), "
-                         "or its data only (meaning)")
-    ti.add_argument("--trust", action="append", default=[], metavar="PKG",
-                    help="treat a package, and everything it depends on, as trusted (repeatable)")
-    ti.add_argument("--decl-url", default="", help="a page for each project declaration, {name} standing for it")
-    ti.add_argument("--start", default="", help="the declaration shown first")
-    ti.add_argument("--modules", action="append", default=[], metavar="PREFIX",
-                    help="keep the declarations of these modules and what trust-web reaches from them")
     args = parser.parse_args(argv)
     if args.cmd == "claim":
         from .claim_page import ClaimOptions, build_claim
@@ -102,14 +86,6 @@ def main(argv: list[str] | None = None) -> int:
         problems = ", ".join(f"{n} {k}" for k, n in r["check"].items() if n)
         print(f"library: {r['decls']} declarations in {r['modules']} modules, {r['topics']} topics, {r['works']} works, "
               f"{r['papers']} papers, {r['roadmaps']} roadmaps{f'; {problems}' if problems else ''} → {args.out}")
-        return 0
-    if args.cmd == "trust-index":
-        from .trust_index import IndexOptions, build_index
-        r = build_index(IndexOptions(dataset=args.dataset, out=args.out, name=args.name, evidence=args.evidence,
-                                     imports=args.imports, body=args.body, trust=args.trust, decl_url=args.decl_url, start=args.start,
-                                     modules=args.modules))
-        print(f"trust-index: {r['decls']} declarations, {r['stmt']} statement and {r['body']} body edges, "
-              f"{r['trusted']} trusted, {r['characterized']} characterized, {r['reviewed']} reviewed → {r['out']}")
         return 0
     result = build(Options(dataset=args.dataset, out=args.out, source=args.source, baseline=args.baseline,
                            evidence=args.evidence, imports=args.imports, ledger=args.ledger, claims_only=args.claims_only, full_graph=args.full_graph, only=args.only,
