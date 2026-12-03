@@ -72,7 +72,9 @@ never through one. Edges implied by a longer path are left out. ELK (elkjs 0.9.3
 is loaded the first time a page draws a graph; without it, the page falls back to rows by depth.
 
 A declaration's graph shows what its meaning rests on: its statement, and a definition's value, with
-proofs erased. What it rests on in the upstream packages nobody vouches for (none of `--trust` and
+proofs erased; and below it, in one row, what uses it directly (the first 12, the claims first, then
+the definitions, theorems and lemmas, and a box listing the rest), without their edges to one another.
+What it rests on in the upstream packages nobody vouches for (none of `--trust` and
 what they require, nor the toolchain) is drawn as the project's own declarations are, in a band per
 package: the project's at the bottom, each upstream package's above those that require it and beside
 those it is independent of. A band holds everything the meaning rests on in that package when the

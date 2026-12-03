@@ -428,8 +428,14 @@ function graph(host, spec) {
     gkey.addEventListener('toggle', () => { try { localStorage.setItem('referee-site:graph-key', gkey.open ? 'open' : 'closed'); } catch (e) { } });
     let tx = 0, ty = 0, sc = 1, sel = null, filterSet = null;
     const apply = () => vp.setAttribute('transform', `translate(${tx},${ty}) scale(${sc})`);
+    // The whole picture when it can be read whole; otherwise a readable scale, with the node the page is
+    // about in view (centred across, and a little below the middle, short of the picture's bottom).
+    const rootAt = coords.get(nodes.find(n => n.root)?.id);
     const fit = (all = false) => { const b = canvas.getBoundingClientRect(); svgEl.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`); const s = Math.min(b.width / width, b.height / height, 1.4);
-      if (s >= 0.7 || all) { sc = s; tx = (b.width - width * s) / 2; ty = (b.height - height * s) / 2; } else { sc = 0.8; tx = (b.width - width * sc) / 2; ty = 10; } apply(); };
+      if (s >= 0.7 || all) { sc = s; tx = (b.width - width * s) / 2; ty = (b.height - height * s) / 2; }
+      else if (rootAt) { sc = 0.8; tx = b.width / 2 - (rootAt.x + rootAt.w / 2) * sc; ty = Math.min(10, Math.max(b.height - height * sc - 10, b.height * 0.55 - (rootAt.y + H / 2) * sc)); }
+      else { sc = 0.8; tx = (b.width - width * sc) / 2; ty = 10; }
+      apply(); };
     requestAnimationFrame(() => fit());
     canvas.addEventListener('wheel', e => { e.preventDefault(); const b = canvas.getBoundingClientRect(); const mx = e.clientX - b.left, my = e.clientY - b.top; const f = Math.exp(-e.deltaY * 0.0015); tx = mx - (mx - tx) * f; ty = my - (my - ty) * f; sc *= f; apply(); }, {passive: false});
     // A press becomes a drag only once it has moved: a click on a node must reach the node.

@@ -312,8 +312,37 @@ const AUDIT_GRAPH = {
     ? `<p class="muted small">${verdictBadge(n.audit)} <a href="${declHref(n.audit)}">its reviews</a></p>` : auditControl(n.audit),
   wire: root => wireAudit(root),
 };
+// What uses a declaration directly (`names`), drawn in one row below it (`rootId`): the first USERS,
+// the claims first, then the definitions, the theorems and the lemmas, and a node for the rest whose
+// card lists them; their edges to one another are left out, so that they stay in one row. `drawn`: the
+// ids the graph has already; `band`: a site declaration's band; `up`: the ids of the upstream
+// declarations with a page, by name.
+const USERS = 12, MORE_ID = -1000;
+let CLAIMED = null;
+function usersRow(names, rootId, drawn, band, up = new Map()) {
+  CLAIMED ||= new Set(S.claims.claims.map(c => c.decl));
+  const idOf = n => byName.has(n) ? byName.get(n)[R.ID] : up.get(n);
+  const rank = n => { const r = byName.get(n); return !r ? 4 : CLAIMED.has(n) ? 0 : !/Theorem|Lemma/.test(r[R.KIND]) ? 1 : r[R.KW] === 'theorem' ? 2 : 3; };
+  const groupOf = n => byName.has(n) ? band(byName.get(n)) : UP.nodes[up.get(n)][1];
+  const all = names.filter(n => idOf(n) !== undefined && !drawn.has(idOf(n))).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const nodes = all.slice(0, USERS).map(n => {
+    const r = byName.get(n), base = {id: idOf(n), label: n.split('.').pop(), title: n, href: declHref(n), group: groupOf(n)};
+    if (r) return {...base, kind: r[R.KIND], summary: r[R.SUMMARY], sorry: r[R.SORRY] > 0, audit: n};
+    const [, p, k] = UP.nodes[up.get(n)];
+    return {...base, constant: n, kind: k, package: p, untrusted: true};
+  });
+  const rest = all.slice(USERS);
+  if (rest.length) nodes.push({id: MORE_ID, label: `+ ${num(rest.length)} more`, title: `${num(rest.length)} more`, muted: true, more: rest, group: groupOf(rest[0])});
+  const key = all.length ? [['Below it', `In one row, what uses it directly${all.length > USERS ? `: the first ${USERS} of ${num(all.length)}, the claims first, then the definitions, theorems and lemmas, and a box for the rest` : ''}. Their edges to one another are left out.`]] : [];
+  const caption = !all.length ? '' : all.length === 1 ? ' Below it, the declaration that uses it directly.'
+    : ` Below it, ${all.length > USERS ? `the first ${USERS} of the ${num(all.length)}` : `the ${num(all.length)}`} declarations that use it directly.`;
+  nodes.forEach(n => { n.user = true; });
+  return {nodes, edges: nodes.map(n => [n.id, rootId]), key, caption};
+}
+const NO_USERS = {nodes: [], edges: [], key: [], caption: ''};
 // The card of a node of a declaration graph: a declaration of the site, or an upstream constant.
 async function nodeCard(n) {
+  if (n.more) return `<p class="muted">${plural(n.more.length, 'more declaration uses', 'more declarations use')} it directly:</p><ul>${n.more.map(x => `<li>${byName.has(x) ? declLink(x) : upLink(x)}</li>`).join('')}</ul>`;
   if (n.href && n.audit) { const e = await declData(n.audit); return e ? cardHtml(e) : null; }
   if (n.upstream !== undefined || n.constant) { const t = await tipFor(n.constant || n.title); return `<div class="card upstream">${tipHtml(n.constant || n.title, t)}</div>`; }
   return null;
@@ -659,6 +688,9 @@ async function renderDecl(name) {
       for (const u of ups) { const [n, p, k] = UP.nodes[u]; upPkgs.add(p); ns.push({id: u, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: p, untrusted: true, href: declHref(n)}); }
       const top = showAudited && rootPlain ? audited.slice(0, 40) : [];
       top.forEach(([n, p, k], j) => { const id = -1 - j; ns.push({id, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: AUDITED, muted: true}); es.push([rootId, id]); });
+      // Below it, on the meaning view, what uses it directly.
+      const row = full ? NO_USERS : usersRow(e.users.map(i => D[idIndex.get(i)][R.NAME]), rootId, new Set(ids), ownBand);
+      ns.push(...row.nodes); es.push(...row.edges);
       const groups = [], groupEdges = [];
       if (top.length) groups.push({key: AUDITED, label: [...new Set(top.map(x => x[1]))].join(', '), note: '· audited, what its statement names directly', kind: 'audited', bundle: true});
       for (const p of [...upPkgs].sort()) {
@@ -680,12 +712,12 @@ async function renderDecl(name) {
         ? ' The dataset follows only statements past the project (<code>--upstream-closure statement</code>): what an upstream definition\'s value rests on is not drawn.'
         : ' The dataset stops at the project (it was extracted without <code>--upstream-closure</code>): an unaudited band is what the project names from that package, not what that rests on in turn.') : ''}`]);
       if (ups.length) keys.push(['Grey dashed outline', `From an upstream package nobody has vouched for: trusting this result means trusting it. Click one for its signature and docstring; it has a page of its own${S.forms ? ', where it is reviewed' : ''}.`]);
-      graph(host, {nodes: ns, edges: es, groups, groupEdges, unit: 'declaration', ...AUDIT_GRAPH, marks: [...keys, ...AUDIT_GRAPH.marks],
+      graph(host, {nodes: ns, edges: es, groups, groupEdges, unit: 'declaration', ...AUDIT_GRAPH, marks: [...keys, ...row.key, ...AUDIT_GRAPH.marks],
         style: hook('nodeStyle'),
-        card: nodeCard, control: n => n.href ? cardControl(n.id) : '',
+        card: nodeCard, control: n => n.href && !n.user ? cardControl(n.id) : '',
         extra: rootPlain && audited.length ? {label: showAudited ? 'Hide audited upstream' : `Show audited upstream (${audited.length})`, pressed: showAudited,
           onClick: () => { showAudited = !showAudited; try { localStorage.setItem('referee-site:graph-upstream', showAudited ? '1' : '0'); } catch (err) { } draw(); }} : null,
-        caption: `${many}, each below what it rests on. ${full ? 'A theorem points to what its proof uses too; faded, what only proofs reach. ' : subs.size ? 'A definition taken from its characterization points to it. ' : ''}Click a node to read it here.`});
+        caption: `${many}, each below what it rests on.${row.caption} ${full ? 'A theorem points to what its proof uses too; faded, what only proofs reach. ' : subs.size ? 'A definition taken from its characterization points to it. ' : ''}Click a node to read it here.`});
     };
     // Drawn once the unaudited upstream declarations are loaded, when the site has any.
     if (UP || !S.upstreamGraph?.nodes) draw();
@@ -707,7 +739,7 @@ function renderUpstream(e, {notice = true} = {}) {
   h += `<p class="muted" style="font-size:14px">In <code>${esc(e.module)}</code>${o ? ` of <a href="https://github.com/${esc(o.repo)}/tree/${esc(o.rev)}">${esc(o.repo)}</a> at <code>${esc(o.rev.slice(0, 12))}</code>` : ''}${e.file ? ` · <a href="${esc(e.file)}">its file</a>` : ''}.</p>`;
   h += hook('declPanel') ? hook('declPanel')(e, name, null) : S.community ? communityPanel(e, name) : '';
   const given = (S.trustGiven || []).map(p => `<code>${esc(p)}</code>`);
-  h += `<h3>What it rests on</h3><p class="muted small">In the upstream packages nobody vouches for; not what it rests on in ${given.length ? `${given.join(', ')} and what ${given.length === 1 ? 'it requires' : 'they require'}, which are trusted, or ` : ''}Lean.</p><div class="graph" id="dg"></div>`;
+  h += `<h3>What it rests on, and what uses it</h3><p class="muted small">Above it, what it rests on in the upstream packages nobody vouches for (not in ${given.length ? `${given.join(', ')} and what ${given.length === 1 ? 'it requires' : 'they require'}, which are trusted, or in ` : ''}Lean); below it, what uses it directly.</p><div class="graph" id="dg"></div>`;
   if (e.claims.length) h += `<p><b>The claims that rest on it:</b> ${e.claims.map(n => declLink(n)).join(', ')}.</p>`;
   const users = [...e.users.map(n => declLink(n)), ...e.upUsers.map(upLink)];
   if (users.length) h += `<details><summary class="muted">Named by ${plural(users.length, 'declaration')}: what uses it directly</summary><ul>${users.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
@@ -719,17 +751,22 @@ function renderUpstream(e, {notice = true} = {}) {
       const ns = ids.map(i => { const [n, p, k] = UP.nodes[i] || [e.name, e.package, e.kind];
         return {id: i, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: p, untrusted: true, root: i === e.id, href: i === e.id ? undefined : declHref(n)}; });
       const es = []; for (const i of ids) for (const u of succ(i)) es.push([i, u]);
+      // Below it, what uses it directly: the site's declarations and the upstream ones.
+      const upIds = new Map(Object.entries(UP.nodes).map(([i, v]) => [v[0], +i]));
+      const row = usersRow([...e.users, ...e.upUsers], e.id, new Set(ids), r => S.modules[r[R.MOD]]?.package || '', upIds);
+      ns.push(...row.nodes); es.push(...row.edges);
       // A band per package when there are several, each above the packages that require it.
       const pkgs = new Map(S.packages.map(p => [p.name, p])), keys = [...new Set(ns.map(n => n.group))];
-      const groups = keys.length > 1 ? keys.map(k => ({key: k, ...(hook('band') ? hook('band')(k) : {label: k, note: '· not audited', kind: 'unaudited'})})) : [];
+      const bandOf = k => hook('band') ? hook('band')(k) : pkgs.get(k)?.project ? {label: k, note: '· this project', kind: 'project'} : {label: k, note: '· not audited', kind: 'unaudited'};
+      const groups = keys.length > 1 ? keys.map(k => ({key: k, ...bandOf(k)})) : [];
       const groupEdges = [];
       if (groups.length) for (const k of keys) for (const q of reach([k], x => pkgs.get(x)?.requires || [])) if (q !== k && keys.includes(q)) groupEdges.push([k, q]);
       const follow = S.upstreamGraph?.follow;
       const cut = follow === 'meaning' || follow === 'term' ? '' : ' The dataset stops at the project (it was extracted without <code>--upstream-closure</code>): what this rests on in turn is not drawn.';
       graph(host, {nodes: ns, edges: es, groups, groupEdges, unit: 'declaration', ...AUDIT_GRAPH,
-        marks: [['Grey dashed outline', `From an upstream package nobody has vouched for.${cut}`], ...AUDIT_GRAPH.marks],
+        marks: [['Grey dashed outline', `From an upstream package nobody has vouched for.${cut}`], ...row.key, ...AUDIT_GRAPH.marks],
         style: hook('nodeStyle'), card: nodeCard, control: () => '',
-        caption: `${plural(ids.length, 'declaration')}: this one and what it rests on there, each below what it rests on. Click a node to read it here.`});
+        caption: `${plural(ids.length, 'declaration')}: this one and what it rests on there, each below what it rests on.${row.caption} Click a node to read it here.`});
     };
     if (UP) draw();
     else { host.innerHTML = '<p class="hint">Laying out…</p>'; loadUpstream().then(() => { if (host.isConnected) draw(); }); }

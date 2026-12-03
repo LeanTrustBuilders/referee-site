@@ -291,7 +291,7 @@ function restsBox(e) {
   const claims = e.claims.slice(0, 6), more = e.claims.length - claims.length;
   return `<section class="lib-box"><h3>What rests on it here</h3><p>${plural(e.restsOn, 'declaration')} of the libraries ${e.restsOn === 1 ? 'rests' : 'rest'} on it${e.claims.length ? `, ${plural(e.claims.length, 'main result')} among them` : ''}: to trust ${e.restsOn === 1 ? 'it' : 'them'}, you trust this.</p>
     ${claims.length ? `<div class="lib-list">${claims.map(declRow).join('')}</div>${more > 0 ? `<p class="lib-more">and ${num(more)} more.</p>` : ''}` : ''}
-    <button type="button" class="lib-link" data-scroll="dg">What it rests on ↓</button></section>`;
+    <button type="button" class="lib-link" data-scroll="dg">See the graph ↓</button></section>`;
 }
 // The reviews, after the mark where the page's two parts meet.
 function declPanel(e, name, row) {
