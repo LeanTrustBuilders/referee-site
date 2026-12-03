@@ -99,7 +99,10 @@ function renderTopic(id) {
   const kids = LIB.topics.filter(x => x.parent === id);
   if (kids.length) h += section('Subtopics', `<div class="lib-grid">${kids.map(topicCard).join('')}</div>`);
   h += section('Key notions', declList(t.notions, t.moreNotions), ' <span class="lib-label">each says who wrote it: its library</span>');
-  h += section('Main results', declList(t.results, t.moreResults));
+  // A site whose libraries name claims lists a topic's claims only, and says where the rest are.
+  if (!LIB.claimed) h += section('Main results', declList(t.results, t.moreResults));
+  else if (t.results.length) h += section('Main results', declList(t.results, t.moreResults), ' <span class="lib-label">the results its library puts forward</span>');
+  else h += section('Main results', `<p class="muted">${kids.length ? 'None named at this level: each subtopic lists its own.' : 'None named yet: its files, listed below, have them all.'}</p>`);
   if ((t.planned || []).length) h += section('Asked for by the roadmap, not formalized yet', `<div class="lib-results">${t.planned.map(i => `<div class="lib-result none"><span class="lib-label">${esc(i.id)}</span><br><b>${md(i.title, true)}</b><br>${i.results.slice(0, 4).map(([k, l]) => `${workShort(k)}, ${esc(l)}`).join('; ')}</div>`).join('')}</div>`);
   const mods = new Set(t.modules);
   const inTopic = n => { const r = byName.get(n); return r && mods.has(r[R.MOD]); };

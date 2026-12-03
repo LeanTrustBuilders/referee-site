@@ -149,7 +149,11 @@ declaration pages included, with a layer that `site.toml` describes:
   "Is this correctly stated?", with Yes and No opening the form of its library's store;
 - **topics**: a topics file (evidence-core's `context`) maps folders of each library to subjects,
   listed by section on the home page, each page with its key notions and main results in words (the
-  docstrings' titles and first sentences, or what the modules' main sections say of them);
+  docstrings' titles and first sentences, or what the modules' main sections say of them). When the
+  libraries name claims, a topic's main results are its claims and only them: the site's library's
+  (its store's, `formalization.yaml`, Comparator configs, `@[claim]`), then those listed by the store
+  of each other library that the site's store imports; otherwise, every result the modules' main
+  sections name;
 - **context**: Literature Links annotations (a page per work, its results and what formalizes
   them), the papers built on the libraries, and plans (roadmaps, each item with what cites the
   results it asks for);

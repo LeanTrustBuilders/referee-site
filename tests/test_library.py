@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evidence_core.store import Store, default_config
+
 from referee_site.library import LibraryOptions, build_library, item_words, title_and_summary
 
 V = Path(__file__).parent / "vectors"
@@ -83,6 +85,9 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(lib["libraries"][0]["commit"], "B")
         t, u = lib["topics"]
         self.assertTrue(t["modules"])
+        # The library names a claim (an `@[claim]`): a topic's main results are its claims, and only them.
+        self.assertTrue(lib["claimed"])
+        self.assertEqual((t["results"], u["results"]), (["Fixture.triple_pos"], []))
         # A topic counts its subtopics' files too.
         self.assertEqual(t["files"]["Fix"], len(t["modules"]) + len(u["modules"]))
         self.assertEqual(u["files"]["Fix"], len(u["modules"]))
@@ -112,6 +117,37 @@ class LibraryTests(unittest.TestCase):
         libs = json.loads((tmp / "out" / "data" / "library.json").read_text())["libraries"]
         self.assertEqual([(x["name"], x["commit"], x["reviewCommit"]) for x in libs],
                          [("Fix", "B", "B"), ("Core", "C", "C"), ("Stat", "S", "C")])
+
+    def test_claims_of_imported_stores(self):
+        # The claims of a library reviewed in a store the site's store imports are its topics' too,
+        # after the site's own; a name the dataset does not have is left out.
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "site.toml").write_text(SITE + SHARED, encoding="utf-8")
+        (tmp / "topics.toml").write_text(TOPICS, encoding="utf-8")
+        Store.init(tmp / "evidence", {**default_config("test/fixture", "Fixture", "Fixture"),
+                                      "imports": [{"repo": "test/core-evidence"}]})
+        Store.init(tmp / "cache" / "test" / "core-evidence" / "evidence",
+                   {**default_config("test/core", "Core", "Core"),
+                    "claims": ["Fixture.isDouble_double", "Fixture.missing", "Fixture.triple_pos"]})
+        build_library(LibraryOptions(config=tmp / "site.toml", dataset=V / "fixture-b", out=tmp / "out",
+                                     source=V / "source-b", evidence=tmp / "evidence", imports=tmp / "cache"))
+        t, u = json.loads((tmp / "out" / "data" / "library.json").read_text())["topics"]
+        self.assertEqual((t["results"], u["results"]), (["Fixture.triple_pos"], ["Fixture.isDouble_double"]))
+        ld = json.loads((tmp / "out" / "data" / "library-decls.json").read_text())
+        self.assertEqual(ld["Fixture.isDouble_double"]["topic"], "uses")
+
+    def test_no_claims(self):
+        # A site whose libraries name no claims lists what its modules' main sections name.
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "site.toml").write_text(SITE, encoding="utf-8")
+        (tmp / "topics.toml").write_text(TOPICS, encoding="utf-8")
+        ds = tmp / "dataset"
+        shutil.copytree(V / "fixture-b", ds)
+        (ds / "facets" / "annotation.claim.jsonl").write_text("")
+        build_library(LibraryOptions(config=tmp / "site.toml", dataset=ds, out=tmp / "out", source=V / "source-b"))
+        lib = json.loads((tmp / "out" / "data" / "library.json").read_text())
+        self.assertFalse(lib["claimed"])
+        self.assertNotIn("Fixture.triple_pos", lib["topics"][0]["results"])
 
     def test_words(self):
         self.assertEqual(title_and_summary("**Track-and-Stop** [GK16, Theorem 14]. Let the arms be. More."),

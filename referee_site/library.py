@@ -7,7 +7,12 @@ configuration file describes (``site.toml``):
   declarations are reviewed in, how it is written (``kind``: ``people``, ``ai`` or ``other``) and a
   sentence on its process. Libraries may share a store: its datasets are of the first one listed, and
   a review of a declaration of any of them names that one's commit;
-* the topics (evidence-core's ``context``): which folders of which library make up each subject;
+* the topics (evidence-core's ``context``): which folders of which library make up each subject.
+  A topic's main results are the claims of its modules, when the libraries name claims: those
+  ``build`` resolves for the site's library (its store's ``claims``, ``formalization.yaml``,
+  Comparator configs, ``@[claim]``), then those the store of each other library lists, when the
+  site's store imports it. A site whose libraries name none lists what its modules' main sections
+  name instead;
 * the context: Literature Links annotations, the papers built on the libraries, and the plans;
 * the site's look: its title, navigation, and how to contribute.
 
@@ -31,6 +36,7 @@ from evidence_core import Dataset
 from evidence_core import context as cx
 from evidence_core import docs as docs_mod
 from evidence_core.coverage import Policy, all_policies
+from evidence_core.store import CONFIG, Store, StoreError
 
 from .build import STATIC, Options, build, versioned_page
 
@@ -133,6 +139,15 @@ def build_library(opt: LibraryOptions) -> dict:
     names = {d.name for d in project}
     in_ds = {d.name for d in ds.decls}
 
+    # --- the claims: what the libraries put forward as their main results, in the order named ------
+    claimed = [c["decl"] for c in site["claims"]["claims"] if c.get("found", True)]
+    claimed = [n for n in dict.fromkeys(claimed + imported_claims(opt, libraries, first)) if n in names]
+    claims_of: dict[str, list[str]] = defaultdict(list)
+    for n in claimed:
+        tid = tm.of_module.get(ds.by_name[n].module)
+        if tid:
+            claims_of[tid].append(n)
+
     # --- what each declaration is said to be ---------------------------------------------------------
     mdocs = docs_mod.module_docs(ds)
     said: dict[str, str] = {}          # the sentence a module's main sections say of a declaration
@@ -202,6 +217,11 @@ def build_library(opt: LibraryOptions) -> dict:
         results = linked + [n for n in results if n not in lit.by_decl]
         for n in notions + results:
             entry(n)
+        if claimed:
+            # The libraries name their main results: a topic lists its claims, and only them.
+            results = claims_of.get(t["id"], [])
+            for n in results:
+                entry(n)
         per_lib: dict[str, int] = defaultdict(int)
         for mod in mods:
             if mod in pkg_of_module:
@@ -309,7 +329,7 @@ def build_library(opt: LibraryOptions) -> dict:
         "intro": cfg.get("intro", ""), "nav": cfg.get("nav", []), "sections": cfg.get("section", []),
         "libraries": libs_json, "upstream": upstream_json, "contribute": cfg.get("contribute", {}),
         "about": cfg.get("about", ""), "tries": cfg.get("tries", []), "librariesTitle": cfg.get("libraries_title", ""),
-        "queue": [d.name for d in queue], "topics": topics_json, "works": works_json, "papers": papers_json,
+        "queue": [d.name for d in queue], "claimed": bool(claimed), "topics": topics_json, "works": works_json, "papers": papers_json,
         "roadmaps": roadmaps_json, "papersSource": cfg.get("papers_source", ""),
         "counts": {"links": sum(len(v) for v in lit.by_decl.values() if v), "unlinked": sum(
             1 for w in lit.works.values() for r in w.results.values() if not r.decls)},
@@ -332,6 +352,23 @@ def item_words(text: str) -> str:
     if not text or text.endswith(":"):
         return ""
     return text[0].upper() + text[1:]
+
+
+def imported_claims(opt: LibraryOptions, libraries: list[dict], first: dict) -> list[str]:
+    """The claims listed by the stores of the libraries other than the site's own: those of them the
+    site's store imports, read where ``evidence-store fetch-imports`` put them (``--imports``)."""
+    if not (opt.evidence and opt.imports):
+        return []
+    try:
+        where = {s["repo"]: s["path"] for s in Store.load(opt.evidence).imports}
+    except (OSError, StoreError):
+        return []
+    out: list[str] = []
+    for repo in dict.fromkeys(lib.get("store", "") for lib in libraries):
+        cfg = Path(opt.imports) / repo / where[repo] / CONFIG if repo in where and repo != first.get("store") else None
+        if cfg is not None and cfg.exists():
+            out += json.loads(cfg.read_text(encoding="utf-8")).get("claims") or []
+    return out
 
 
 def reviewed_names(data: Path) -> set[str]:
