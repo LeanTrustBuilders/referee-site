@@ -1,6 +1,7 @@
 /* referee-site: the pages of a Lean library, rendered from the JSON the builder writes.
    Routes: #/  #/claims  #/theorems  #/specifications  #/browse  #/sorries  #/changes
-           #/c/<chapter>  #/m/<module index>  #/d/<declaration name>                       */
+           #/c/<chapter>  #/m/<module index>  #/d/<declaration name>, the site's own or an
+           unaudited upstream declaration that a graph draws                                  */
 'use strict';
 
 // Hooks a page can set before the site starts (window.refereeHooks), as the library site does: start,
@@ -44,6 +45,8 @@ function setMode(m) {
 function paintMode() { document.querySelectorAll('#mode [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode)); }
 // Where a declaration stands in the community's reviews, under the reader's policy (evidence-core's).
 const stateOf = row => RV.LETTER[(row[R.STATES] || '')[RV.policyIndex(policy)]] || 'unreviewed';
+// The same for a page's entry: one of the site's declarations (its row), or an upstream one (its states).
+const stateOfEntry = e => { const row = byName.get(e.name); return row ? stateOf(row) : RV.LETTER[(e.states || '')[RV.policyIndex(policy)]] || 'unreviewed'; };
 
 /* ---------- my review: local, keyed by meaning hash ---------- */
 const AUDIT_KEY = () => `referee-site:${S.repo}:${S.root}`;
@@ -90,6 +93,15 @@ let GF = null;
 // Loaded with the first declaration graph that draws them.
 let UP = null, upLoading = null;
 const loadUpstream = () => upLoading ||= getJSON('data/upstream.json').then(u => (UP = u)).catch(() => (UP = {nodes: {}, edges: {}}));
+// The page of one of those upstream declarations (data/u/<k>.json, by the hash of its name), or null.
+const upShards = new Map();
+function upstreamData(name) {
+  const n = S.upstreamGraph?.shards; if (!n) return Promise.resolve(null);
+  const k = fnv(name) % n;
+  if (!upShards.has(k)) upShards.set(k, getJSON(`data/u/${k}.json`).catch(() => ({})));
+  return upShards.get(k).then(t => t[name] || null);
+}
+const upLink = n => `<a class="mono" href="${declHref(n)}">${esc(n)}</a>`;
 // Everything reachable from `roots` by `succ`, the roots included.
 function reach(roots, succ) {
   const seen = new Set(roots), stack = [...roots];
@@ -264,18 +276,20 @@ function wireAudit(root) {
 }
 
 /* ---------- the community's reviews of a declaration ---------- */
-function siteCtx(recs = new Map()) {
+// The store's forms, for the site's declarations and for the upstream one `up` whose page this is: the
+// site's store reviews both, at the dataset's commit.
+function siteCtx(recs = new Map(), up = null) {
   return {repo: S.issuesRepo, commit: S.commit, forms: S.forms, recs, nameLink: n => declLink(n),
-    isProp: n => { const r = byName.get(n); return !!r && /Theorem|Lemma/.test(r[R.KIND]); }};
+    isProp: n => { const r = byName.get(n); return r ? /Theorem|Lemma/.test(r[R.KIND]) : !!up && up.name === n && up.isProp; }};
 }
 function communityPanel(e, name) {
-  const row = byName.get(name), st = stateOf(row), [cls, label] = RV.STATE_CHIP[st];
-  const records = e.records || [], ctx = siteCtx(new Map(records.map(r => [r.id, r])));
+  const st = stateOfEntry(e), [cls, label] = RV.STATE_CHIP[st], own = byName.has(name);
+  const records = e.records || [], ctx = siteCtx(new Map(records.map(r => [r.id, r])), own ? null : e);
   const reviews = records.filter(r => r.kind === 'review').sort((a, b) => (b.inForce - a.inForce) || (a.at < b.at ? 1 : -1));
   const why = st === 'uncounted' ? `<p class="muted small">${esc(RV.WHY[(e.why || {})[RV.policyKey(policy)]] || RV.WHY.policy)}.</p>` : '';
   const disputed = st === 'disputed' ? `<div class="notice bad">Reviewers disagree: an acceptance and an open problem stand side by side. Read both.</div>` : '';
   return `<section class="community" id="reviews"><h3>The community's reviews <span class="chip ${cls}" title="Under your policy">${esc(label)}</span> <span class="tally">${RV.tally(reviews)}</span></h3>
-    ${why}${disputed}<p class="muted small">Whose reviews count is your choice: <a href="#/community">your policy</a>. Or <a href="#" data-mode="mine">write my own review</a>, privately.</p>
+    ${why}${disputed}<p class="muted small">Whose reviews count is your choice: <a href="#/community">your policy</a>.${own ? ' Or <a href="#" data-mode="mine">write my own review</a>, privately.' : ''}</p>
     ${reviews.length ? `<details class="cp-checklist" open><summary>What reviewers checked</summary>${RV.checklist(reviews)}</details>` : ''}
     ${reviews.map(r => RV.thread(ctx, r)).join('') || '<p class="muted">Nobody has reviewed it yet.</p>'}
     ${RV.reviewButtons(ctx, name)}</section>`;
@@ -451,7 +465,8 @@ async function renderModule(i) {
 }
 
 async function renderDecl(name) {
-  const e = await declData(name); if (!e) return notFound(name);
+  const e = await declData(name);
+  if (!e) { const u = await upstreamData(name); return u ? renderUpstream(u) : notFound(name); }
   const row = byName.get(name), mi = row[R.MOD];
   const entries = await shard(mi); const k = entries.findIndex(x => x.name === name);
   const prev = k > 0 ? [declHref(entries[k - 1].name), entries[k - 1].name] : [modHref(mi), `${moduleNumber.get(mi)}. ${S.modules[mi].short}`];
@@ -484,7 +499,7 @@ async function renderDecl(name) {
   h += `<h3>Dependency graph</h3>${views}${charsIn.length ? `<div class="seg dgviews" id="dgsubs"></div><p class="small muted" id="dgnote"></p>` : ''}<p class="small muted" id="dgfull" hidden></p><div class="graph" id="dg"></div>`;
   h += `<p><b>Audit surface:</b> ${plural(row[R.DEPS], 'project declaration')}, ${plural(row[R.EXT], 'external constant')}. ${b.total ? `${b.accepted}/${b.total} beneath ${community() ? 'reviewed by the community' : 'accepted'}${b.covered ? ' — covered' : ''}.` : ''}</p>`;
   if (e.outside?.length) h += `<p class="muted">Outside this scoped site: ${e.outside.map(x => `<code>${esc(x)}</code>`).join(', ')}.</p>`;
-  if (e.external.length) h += `<details><summary class="muted">The external constants its statement rests on</summary><ul>${e.external.map(([n, p, k]) => `<li><code data-c="${esc(n)}">${esc(n)}</code> <span class="muted">${esc(p)} · ${esc(k)}</span>${upstreamBadge(n)}</li>`).join('')}</ul></details>`;
+  if (e.external.length) h += `<details><summary class="muted">The external constants its statement rests on</summary><ul>${e.external.map(([n, p, k, page]) => `<li>${page ? `<a class="mono" href="${declHref(n)}" data-c="${esc(n)}">${esc(n)}</a>` : `<code data-c="${esc(n)}">${esc(n)}</code>`} <span class="muted">${esc(p)} · ${esc(k)}</span>${upstreamBadge(n)}</li>`).join('')}</ul></details>`;
   h += e.sorry ? `<p>✗ <b>Not proved:</b> ${e.ownSorry ? 'it contains a <code>sorry</code> itself' : `it rests on a <code>sorry</code>, through ${e.sorryVia.map(x => declLink(x)).join(', ')}`}.</p>` : `<p>✓ <b>Proved:</b> no <code>sorry</code> anywhere in its closure${e.axioms.length ? `, but it rests on the axioms ${e.axioms.map(a => `<code>${esc(a)}</code>`).join(', ')}` : ''}.</p>`;
   h += kernelLine(e);
   h += `<p class="muted" style="font-size:14px">This is this tool's own reading of one build's recorded axioms, and it is not robust against an author who wants it to pass. Checking meant to be relied on should go through <a href="https://github.com/leanprover/comparator">Comparator</a>, which replays the proof through the kernel against an explicit list of permitted axioms.</p>`;
@@ -641,7 +656,7 @@ async function renderDecl(name) {
       const ownBand = hook('band') ? r => S.modules[r[R.MOD]]?.package || PROJECT : () => PROJECT;
       const ns = ids.map(i => { const r = D[idIndex.get(i)]; return {id: i, label: r[R.NAME].split('.').pop(), title: r[R.NAME], kind: r[R.KIND], href: declHref(r[R.NAME]), summary: r[R.SUMMARY], root: i === rootId, sorry: r[R.SORRY] > 0, audit: r[R.NAME], faded: full && !construction.has(i), group: ownBand(r)}; });
       const upPkgs = new Set();
-      for (const u of ups) { const [n, p, k] = UP.nodes[u]; upPkgs.add(p); ns.push({id: u, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: p, untrusted: true}); }
+      for (const u of ups) { const [n, p, k] = UP.nodes[u]; upPkgs.add(p); ns.push({id: u, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: p, untrusted: true, href: declHref(n)}); }
       const top = showAudited && rootPlain ? audited.slice(0, 40) : [];
       top.forEach(([n, p, k], j) => { const id = -1 - j; ns.push({id, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: AUDITED, muted: true}); es.push([rootId, id]); });
       const groups = [], groupEdges = [];
@@ -664,7 +679,7 @@ async function renderDecl(name) {
       if (groups.length) keys.push(['Bands', `One per package: this project's at the bottom${ups.length ? `; above it, what the meaning rests on in the upstream packages nobody has vouched for, drawn as the project's own, each package above those that require it and beside those it is independent of` : ''}${top.length ? `; on top, what its statement names directly from audited packages` : ''}.${ups.length && follow !== 'meaning' && follow !== 'term' ? (follow === 'statement'
         ? ' The dataset follows only statements past the project (<code>--upstream-closure statement</code>): what an upstream definition\'s value rests on is not drawn.'
         : ' The dataset stops at the project (it was extracted without <code>--upstream-closure</code>): an unaudited band is what the project names from that package, not what that rests on in turn.') : ''}`]);
-      if (ups.length) keys.push(['Grey dashed outline', 'From an upstream package nobody has vouched for: trusting this result means trusting it. Click one for its signature and docstring.']);
+      if (ups.length) keys.push(['Grey dashed outline', `From an upstream package nobody has vouched for: trusting this result means trusting it. Click one for its signature and docstring; it has a page of its own${S.forms ? ', where it is reviewed' : ''}.`]);
       graph(host, {nodes: ns, edges: es, groups, groupEdges, unit: 'declaration', ...AUDIT_GRAPH, marks: [...keys, ...AUDIT_GRAPH.marks],
         style: hook('nodeStyle'),
         card: nodeCard, control: n => n.href ? cardControl(n.id) : '',
@@ -674,6 +689,49 @@ async function renderDecl(name) {
     };
     // Drawn once the unaudited upstream declarations are loaded, when the site has any.
     if (UP || !S.upstreamGraph?.nodes) draw();
+    else { host.innerHTML = '<p class="hint">Laying out…</p>'; loadUpstream().then(() => { if (host.isConnected) draw(); }); }
+  }];
+}
+
+// The page of an unaudited upstream declaration that the site's meanings rest on (data/u): what it says,
+// where it is, the community's reviews of it (the site's store takes them as it takes the library's
+// own), what it rests on in the unaudited packages, and what rests on it here. A page that says where it
+// comes from itself (the library site) leaves out the `notice`.
+function renderUpstream(e, {notice = true} = {}) {
+  const name = e.name, here = scoped() ? 'site' : 'library';
+  let h = hook('declHead') ? hook('declHead')(e, name, null) : `<h1 class="decl">${esc(name)}</h1>`;
+  const rests = `${plural(e.restsOn, 'declaration')} of this ${here} ${e.restsOn === 1 ? 'rests' : 'rest'} on it${e.claims.length ? `, ${plural(e.claims.length, 'claim')} among them` : ''}`;
+  if (notice) h += `<div class="notice">Not part of this ${here}: it comes from <b>${esc(e.package)}</b>, an upstream package nobody vouches for. ${rests}: trusting them means trusting it${S.forms ? ', so it is reviewed here as they are' : ''}.</div>`;
+  h += cardHtml(e);
+  const o = e.origin;
+  h += `<p class="muted" style="font-size:14px">In <code>${esc(e.module)}</code>${o ? ` of <a href="https://github.com/${esc(o.repo)}/tree/${esc(o.rev)}">${esc(o.repo)}</a> at <code>${esc(o.rev.slice(0, 12))}</code>` : ''}${e.file ? ` · <a href="${esc(e.file)}">its file</a>` : ''}.</p>`;
+  h += hook('declPanel') ? hook('declPanel')(e, name, null) : S.community ? communityPanel(e, name) : '';
+  const given = (S.trustGiven || []).map(p => `<code>${esc(p)}</code>`);
+  h += `<h3>What it rests on</h3><p class="muted small">In the upstream packages nobody vouches for; not what it rests on in ${given.length ? `${given.join(', ')} and what ${given.length === 1 ? 'it requires' : 'they require'}, which are trusted, or ` : ''}Lean.</p><div class="graph" id="dg"></div>`;
+  if (e.claims.length) h += `<p><b>The claims that rest on it:</b> ${e.claims.map(n => declLink(n)).join(', ')}.</p>`;
+  const users = [...e.users.map(n => declLink(n)), ...e.upUsers.map(upLink)];
+  if (users.length) h += `<details><summary class="muted">Named by ${plural(users.length, 'declaration')}: what uses it directly</summary><ul>${users.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+  return [h, () => {
+    const host = $('#dg');
+    const draw = () => {
+      const succ = i => UP.edges[i] || [];
+      const ids = [...reach([e.id], succ)];
+      const ns = ids.map(i => { const [n, p, k] = UP.nodes[i] || [e.name, e.package, e.kind];
+        return {id: i, label: n.split('.').pop(), title: n, constant: n, kind: k, package: p, group: p, untrusted: true, root: i === e.id, href: i === e.id ? undefined : declHref(n)}; });
+      const es = []; for (const i of ids) for (const u of succ(i)) es.push([i, u]);
+      // A band per package when there are several, each above the packages that require it.
+      const pkgs = new Map(S.packages.map(p => [p.name, p])), keys = [...new Set(ns.map(n => n.group))];
+      const groups = keys.length > 1 ? keys.map(k => ({key: k, ...(hook('band') ? hook('band')(k) : {label: k, note: '· not audited', kind: 'unaudited'})})) : [];
+      const groupEdges = [];
+      if (groups.length) for (const k of keys) for (const q of reach([k], x => pkgs.get(x)?.requires || [])) if (q !== k && keys.includes(q)) groupEdges.push([k, q]);
+      const follow = S.upstreamGraph?.follow;
+      const cut = follow === 'meaning' || follow === 'term' ? '' : ' The dataset stops at the project (it was extracted without <code>--upstream-closure</code>): what this rests on in turn is not drawn.';
+      graph(host, {nodes: ns, edges: es, groups, groupEdges, unit: 'declaration', ...AUDIT_GRAPH,
+        marks: [['Grey dashed outline', `From an upstream package nobody has vouched for.${cut}`], ...AUDIT_GRAPH.marks],
+        style: hook('nodeStyle'), card: nodeCard, control: () => '',
+        caption: `${plural(ids.length, 'declaration')}: this one and what it rests on there, each below what it rests on. Click a node to read it here.`});
+    };
+    if (UP) draw();
     else { host.innerHTML = '<p class="hint">Laying out…</p>'; loadUpstream().then(() => { if (host.isConnected) draw(); }); }
   }];
 }

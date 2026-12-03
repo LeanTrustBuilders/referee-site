@@ -16,7 +16,10 @@ keeps the reader's own audit. The output is:
   graph: the dependency graph's second view, loaded when a reader asks for it;
 * ``data/upstream.json`` — the declarations of the unaudited upstream packages that the meanings in
   scope rest on, with their `meaning` edges and those into them, for the bands of a declaration's graph;
-* ``data/m/<n>.json`` — per module, everything its declarations' pages show.
+* ``data/m/<n>.json`` — per module, everything its declarations' pages show;
+* ``data/u/<k>.json`` — the pages of those upstream declarations (``#/d/<name>`` too), sharded by the
+  hash of their name: what each says, what it rests on and what rests on it, and its reviews, which
+  the site's store takes as it takes the library's own.
 """
 from __future__ import annotations
 
@@ -321,6 +324,37 @@ def build(opt: Options) -> dict:
     edited = file_dates(opt.source, {m["path"] for m in ds.modules if m.get("path")})
     upstream_pkg = {d.id: d.package for d in ds.decls if not d.is_project}
 
+    # --- the upstream graph -----------------------------------------------------------------------
+    # What the meanings in scope rest on in the upstream packages nobody vouches for (neither trusted
+    # through --trust nor the toolchain), which a declaration's graph draws as it draws the project's,
+    # in a band per package: the `meaning` edges of the declarations in scope into those packages, and
+    # from the upstream declarations reached, with an upstream closure, their own (`upstream-meaning`),
+    # never into a trusted package. Without a closure an upstream node has no edges of its own, and
+    # its band is what the project names from it. Each of these declarations has a page of its own.
+    packages = ds.packages
+    trusted = analysis.trusted_packages(packages, opt.trust)
+
+    def unaudited(t: int) -> bool:
+        d = by_id[t]
+        return not d.is_project and d.package != "lean4" and d.package not in trusted
+    up_meaning = ds.edges("upstream-meaning") if "upstream-meaning" in ds.notions() else {}
+    up_edges: dict[int, list[int]] = {}
+    for d in scope:
+        ts = sorted({t for t in meaning.get(d.id, ()) if unaudited(t)})
+        if ts:
+            up_edges[d.id] = ts
+    up_nodes = {t for ts in up_edges.values() for t in ts}
+    frontier = list(up_nodes)
+    while frontier:
+        x = frontier.pop()
+        ts = sorted({t for t in up_meaning.get(x, ()) if t != x and unaudited(t)})
+        if ts:
+            up_edges[x] = ts
+        for t in ts:
+            if t not in up_nodes:
+                up_nodes.add(t)
+                frontier.append(t)
+
     rows, shards = [], defaultdict(list)
     for d in scope:
         proj, ext = closure(d.id)
@@ -351,7 +385,8 @@ def build(opt: Options) -> dict:
                        if srow else None),
             "deps": sorted(t for t in meaning.get(d.id, ()) if t in scope_set),
             "outside": sorted(by_id[t].name for t in meaning.get(d.id, ()) if by_id[t].is_project and t not in scope_set),
-            "external": sorted([by_id[t].name, upstream_pkg.get(t, ""), by_id[t].kind] for t in ext),
+            # [name, package, kind, 1 when it has a page here (an unaudited upstream declaration)]
+            "external": sorted([by_id[t].name, upstream_pkg.get(t, ""), by_id[t].kind, 1 if t in up_nodes else 0] for t in ext),
             "users": sorted(users.get(d.id, [])),
             # On the site only because proofs use it: which proofs.
             "proofOnly": d.id in proof_only,
@@ -380,37 +415,6 @@ def build(opt: Options) -> dict:
         }
         shards[mod_index.get(d.module, -1)].append(entry)
 
-    # --- the upstream graph -----------------------------------------------------------------------
-    # What the meanings in scope rest on in the upstream packages nobody vouches for (neither trusted
-    # through --trust nor the toolchain), which a declaration's graph draws as it draws the project's,
-    # in a band per package: the `meaning` edges of the declarations in scope into those packages, and
-    # from the upstream declarations reached, with an upstream closure, their own (`upstream-meaning`),
-    # never into a trusted package. Without a closure an upstream node has no edges of its own, and
-    # its band is what the project names from it.
-    packages = ds.packages
-    trusted = analysis.trusted_packages(packages, opt.trust)
-
-    def unaudited(t: int) -> bool:
-        d = by_id[t]
-        return not d.is_project and d.package != "lean4" and d.package not in trusted
-    up_meaning = ds.edges("upstream-meaning") if "upstream-meaning" in ds.notions() else {}
-    up_edges: dict[int, list[int]] = {}
-    for d in scope:
-        ts = sorted({t for t in meaning.get(d.id, ()) if unaudited(t)})
-        if ts:
-            up_edges[d.id] = ts
-    up_nodes = {t for ts in up_edges.values() for t in ts}
-    frontier = list(up_nodes)
-    while frontier:
-        x = frontier.pop()
-        ts = sorted({t for t in up_meaning.get(x, ()) if t != x and unaudited(t)})
-        if ts:
-            up_edges[x] = ts
-        for t in ts:
-            if t not in up_nodes:
-                up_nodes.add(t)
-                frontier.append(t)
-
     # --- hovers -----------------------------------------------------------------------------------
     # Every constant a statement in scope names, every declaration in scope, and every upstream
     # constant a graph draws: its kind, signature, docstring and package, sharded by name so that a
@@ -436,8 +440,76 @@ def build(opt: Options) -> dict:
         if node is None:
             continue
         kind = kind_label(node, keyword.get(n)) if node.is_project else upstream_kind(node)
-        tips[n] = [kind, signature.get(n, ""), docs.get(n, ""), node.package, 1 if node.id in scope_set else 0]
+        # the last: 1 when it has a page here
+        tips[n] = [kind, signature.get(n, ""), docs.get(n, ""), node.package, 1 if node.id in scope_set or node.id in up_nodes else 0]
     tip_shards = max(1, -(-len(tips) // 1500))
+
+    # --- the upstream declarations' pages --------------------------------------------------------------
+    # Each unaudited upstream declaration a graph draws has a page, as the site's own have: what it says,
+    # where it is, what it rests on in those packages, what rests on it here, and the reviews of it. A
+    # store reviews it as it reviews the library's own declarations: a record is keyed by name and
+    # meaning hash, and the datasets of a library extracted with an upstream closure have it as a node.
+    repo_rev: dict[str, tuple[str, str]] = {}
+    for p in packages:
+        url = p.get("url", "")
+        if url.startswith("https://github.com/") and p.get("rev"):
+            repo_rev[p["name"]] = (url.removeprefix("https://github.com/").removesuffix(".git"), p["rev"])
+    reach_cache: dict[int, frozenset] = {}
+
+    def up_reach(t: int) -> frozenset:
+        """`t` and what it rests on in the unaudited packages."""
+        if t not in reach_cache:
+            seen, stack = {t}, [t]
+            while stack:
+                for u in up_edges.get(stack.pop(), ()):
+                    if u not in seen:
+                        seen.add(u)
+                        stack.append(u)
+            reach_cache[t] = frozenset(seen)
+        return reach_cache[t]
+    # What rests on each here: the site's declarations (outside those only proofs use) whose meaning
+    # reaches it, through the upstream declarations it rests on, and the claims among them.
+    rests: dict[int, int] = defaultdict(int)
+    claims_on: dict[int, list[str]] = defaultdict(list)
+    claim_names = set(cl.names)
+    for d in scope:
+        if d.id in proof_only:
+            continue
+        hit: set[int] = set()
+        for t in closure(d.id)[1]:
+            if t in up_nodes:
+                hit |= up_reach(t)
+        for t in hit:
+            rests[t] += 1
+            if d.name in claim_names:
+                claims_on[t].append(d.name)
+    users_of: dict[int, list[str]] = defaultdict(list)       # the site's declarations naming it
+    up_users_of: dict[int, list[str]] = defaultdict(list)    # the upstream declarations naming it
+    for s, ts in up_edges.items():
+        for t in ts:
+            (users_of if s in scope_set else up_users_of)[t].append(by_id[s].name)
+    up_pages: dict[str, dict] = {}
+    for t in up_nodes:
+        d = by_id[t]
+        repo_, rev = repo_rev.get(d.package, ("", ""))
+        up_pages[d.name] = {
+            "id": t, "name": d.name, "kind": upstream_kind(d), "module": d.module, "package": d.package,
+            "isProp": d.is_prop, "hashes": {"meaning": d.meaning, "local": d.local, "content": d.content},
+            "subject": evrec.subject_from_decl(d, ds),
+            "doc": docs.get(d.name, ""), "statement": statements.get(d.name), "signature": signature.get(d.name, ""),
+            # Its package's repository at the revision the dataset has, and its file there (a module's
+            # path from its name, where Lake puts it by default: the dataset has no upstream sources).
+            "origin": {"repo": repo_, "rev": rev} if repo_ else None,
+            "file": f"https://github.com/{repo_}/blob/{rev}/{d.module.replace('.', '/')}.lean" if repo_ else "",
+            "deps": sorted(by_id[u].name for u in up_edges.get(t, ())),
+            "users": sorted(users_of.get(t, [])), "upUsers": sorted(up_users_of.get(t, [])),
+            "restsOn": rests.get(t, 0), "claims": sorted(claims_on.get(t, [])),
+            "records": threads.get(d.name, []),
+            "why": {policy_key(p): ev.why_uncounted(d.name, p) for p in POLICIES
+                    if ev.decl_state(d.name, p) == UNCOUNTED} if ev and d.name in reviews else {},
+            "states": states(d.name),
+        }
+    up_shards = -(-len(up_pages) // 500)
 
     # --- packages and trust -----------------------------------------------------------------------
     external_by_pkg: dict[str, set[str]] = defaultdict(set)
@@ -516,9 +588,11 @@ def build(opt: Options) -> dict:
                       if full_graph else None),
         "proofOnly": sorted(proof_only),
         # The unaudited upstream declarations of data/upstream.json, how many, loaded with the first
-        # declaration graph that draws them; and the notion the dataset followed past the project
-        # (`upstreamClosure`), without which a band is what the project names from that package.
-        "upstreamGraph": {"nodes": len(up_nodes), "follow": ds.meta.get("upstreamClosure", {}).get("follow")},
+        # declaration graph that draws them; the notion the dataset followed past the project
+        # (`upstreamClosure`), without which a band is what the project names from that package; and
+        # how many shards their pages are in (data/u/<k>.json, by the hash of their name).
+        "upstreamGraph": {"nodes": len(up_nodes), "follow": ds.meta.get("upstreamClosure", {}).get("follow"),
+                          "shards": up_shards},
         "chapters": chapter_list, "modules": modules_json,
         "packages": pkg_list, "trust": sorted(trusted - {"lean4"}), "trustGiven": sorted(opt.trust),
         "claims": {"claims": [c.as_json() for c in cl.claims], "scope": cl.scope, "sources": cl.sources,
@@ -584,6 +658,13 @@ def build(opt: Options) -> dict:
     (out / "data" / "upstream.json").write_text(json.dumps(upstream, **compact), encoding="utf-8")
     for i, entries in shards.items():
         (out / "data" / "m" / f"{i}.json").write_text(json.dumps(entries, **compact), encoding="utf-8")
+    if up_pages:
+        (out / "data" / "u").mkdir()
+        by_up_shard: dict[int, dict] = defaultdict(dict)
+        for n, page in up_pages.items():
+            by_up_shard[shard_of(n, up_shards)][n] = page
+        for k in range(up_shards):
+            (out / "data" / "u" / f"{k}.json").write_text(json.dumps(by_up_shard.get(k, {}), **compact), encoding="utf-8")
     (out / "data" / "tips").mkdir()
     by_shard: dict[int, dict] = defaultdict(dict)
     for n, t in tips.items():

@@ -16,10 +16,15 @@ const paperHref = id => `#/p/${encodeURIComponent(id)}`;
 const roadmapHref = id => `#/r/${encodeURIComponent(id)}`;
 
 /* ---------- small pieces ---------- */
-function libChip(pkg) { const l = libOf(pkg); return l ? `<span class="lib-chip ${esc(l.kind)}" title="${esc(l.process)}">${esc(l.name)}</span>` : ''; }
-function reviewChip(name) {
-  const row = byName.get(name); if (!row) return '';
-  const st = stateOf(row), [cls, label] = RV.STATE_CHIP[st];
+function libChip(pkg) {
+  const l = libOf(pkg); if (l) return `<span class="lib-chip ${esc(l.kind)}" title="${esc(l.process)}">${esc(l.name)}</span>`;
+  const u = UPSTREAM.get(pkg); return u ? `<span class="lib-chip ${esc(u.kind)}" title="${esc(u.note)}">${esc(u.name)}</span>` : '';
+}
+// Where a declaration stands under the reader's policy: one of the libraries' (its row), or the upstream
+// one `e` whose page this is.
+function reviewChip(name, e = null) {
+  if (!byName.has(name) && !e) return '';
+  const st = e ? stateOfEntry(e) : stateOf(byName.get(name)), [cls, label] = RV.STATE_CHIP[st];
   return `<span class="lib-chip ${cls === 'plain' ? '' : esc(cls)}">${esc(label)}</span>`;
 }
 const workShort = k => { const w = LIB.works.find(x => x.key === k); if (!w) return esc(k);
@@ -208,29 +213,40 @@ async function renderCheck() {
    statement taken apart, then the reviews and what app.js shows under them (the graph, what it rests on);
    on the right, the question, what the reader trusts, where it comes from, what could be better and
    tests. The panel hook leaves a mark between the statement and the reviews, so that on a narrow screen
-   the right column comes between them. */
+   the right column comes between them. An upstream declaration a graph draws (app.js's renderUpstream)
+   has the same page, with its package's banner, and on the right the question and what rests on it. */
 const SPLIT = '<!--lib-split-->';
-function storeCtx(name, recs = new Map()) {
-  const row = byName.get(name), lib = libOf(row ? pkgOfRow(row) : '') || LIB.libraries[0];
-  return {repo: lib.store || S.issuesRepo, commit: lib.reviewCommit || S.commit, forms: S.forms, recs, nameLink: n => declLink(n),
-    isProp: n => { const r = byName.get(n); return !!r && /Theorem|Lemma/.test(r[R.KIND]); }};
+// The store a declaration is reviewed in, and at which commit: its library's. An upstream declaration
+// with a page (`up`, its entry) is reviewed in the site's own store, at the dataset's commit: that store's
+// datasets have it, as a node of what the site's library rests on.
+function storeCtx(name, recs = new Map(), up = null) {
+  const row = byName.get(name), lib = up ? siteLib() : libOf(row ? pkgOfRow(row) : '') || LIB.libraries[0];
+  return {repo: up ? S.issuesRepo : lib.store || S.issuesRepo, commit: up ? S.commit : lib.reviewCommit || S.commit, forms: S.forms, recs,
+    nameLink: n => declLink(n), isProp: n => { const r = byName.get(n); return r ? /Theorem|Lemma/.test(r[R.KIND]) : !!up && up.name === n && up.isProp; }};
 }
+// The library whose store the site's is (the dataset's own).
+const siteLib = () => LIB.libraries.find(l => l.store === S.issuesRepo) || LIB.libraries[0];
+const kindOf = (row, e) => row ? row[R.KIND] : e.kind;
 function declTop(name, row) {
   const lib = libOf(pkgOfRow(row)), d = LD[name] || {}, tid = d.topic || TOPIC_OF_MOD.get(row[R.MOD]);
   return (tid ? crumbs(tid) : '') + (lib ? `<div class="lib-banner ${esc(lib.kind)}"><b>${esc(lib.name)}</b> · ${esc(lib.process)}</div>` : '');
 }
-function declTitle(name, row) {
+function upTop(e) {
+  const u = UPSTREAM.get(e.package);
+  return `<div class="lib-banner ${esc(u ? u.kind : 'other')}"><b>${esc(u ? u.name : e.package)}</b>${u && u.note ? ` · ${esc(u.note)}` : ''} · not one of the libraries: they rest on it</div>`;
+}
+function declTitle(name, row, e = null) {
   const d = LD[name] || {};
   const h = d.t ? `<h1 class="lib-decl">${md(d.t, true)}</h1><p class="lib-declname">${esc(name)}</p>` : `<h1 class="decl">${esc(name)}</h1>`;
-  const chips = [`<span class="lib-chip">${esc(row[R.KIND])}</span>`, ...(d.lit || []).map(([k, l]) => `<a class="lib-chip" href="${workHref(k)}">${workShort(k)}, ${esc(l)}</a>`),
+  const chips = [`<span class="lib-chip">${esc(kindOf(row, e))}</span>`, ...(d.lit || []).map(([k, l]) => `<a class="lib-chip" href="${workHref(k)}">${workShort(k)}, ${esc(l)}</a>`),
     ...(d.items || []).slice(0, 4).map(i => `<span class="lib-chip">Roadmap: ${esc(i)}</span>`), ...(d.papers || []).map(p => `<a class="lib-chip" href="${paperHref(p)}">used by a paper</a>`)];
   return h + `<div class="lib-tries" style="margin:0 0 14px">${chips.join('')}</div>`;
 }
 function askBox(e, name, row) {
-  const ctx = storeCtx(name, new Map((e.records || []).map(r => [r.id, r])));
+  const ctx = storeCtx(name, new Map((e.records || []).map(r => [r.id, r])), row ? null : e);
   if (!ctx.forms) return '';
-  const kind = /Theorem|Lemma/.test(row[R.KIND]) ? 'theorem' : (row[R.KIND] || 'declaration').toLowerCase();
-  const lib = libOf(pkgOfRow(row)) || {};
+  const k = kindOf(row, e), kind = /Theorem|Lemma/.test(k) ? 'theorem' : (k || 'declaration').toLowerCase();
+  const lib = row ? libOf(pkgOfRow(row)) || {} : siteLib();
   return `<section class="lib-ask" id="ask"><h3>Is this ${esc(kind)} correctly stated?</h3>
     <div class="btns"><a class="yes" target="_blank" rel="noopener" href="${RV.formUrl(ctx, 'review', name)}">Yes</a><a class="no" target="_blank" rel="noopener" href="${RV.formUrl(ctx, 'problem', name)}">No</a></div>
     <p class="muted" style="font-size:13px;margin:0 0 10px">Each opens a short form on GitHub, filled in for this declaration; your answer is recorded under your account in the ${esc(lib.name || '')} store.</p>
@@ -270,33 +286,51 @@ function trustBox(e, name, row) {
   if (nTrusted) upItems.push(`<li class="up"><span>${given.length ? `${given.join(', ')} and what ${given.length === 1 ? 'it rests' : 'they rest'} on` : 'Lean'}, trusted</span><b>${num(nTrusted)}</b></li>`);
   return `<section class="lib-box"><h3>What you trust here</h3><p>Lean checks the proof. To trust the statement, you trust what it rests on:</p><ul class="lib-trust">${items.join('')}${upItems.join('')}</ul><button type="button" class="lib-link" data-scroll="dg">See the graph ↓</button></section>`;
 }
+// For an upstream declaration: what the libraries rest on it, the main results first.
+function restsBox(e) {
+  const claims = e.claims.slice(0, 6), more = e.claims.length - claims.length;
+  return `<section class="lib-box"><h3>What rests on it here</h3><p>${plural(e.restsOn, 'declaration')} of the libraries ${e.restsOn === 1 ? 'rests' : 'rest'} on it${e.claims.length ? `, ${plural(e.claims.length, 'main result')} among them` : ''}: to trust ${e.restsOn === 1 ? 'it' : 'them'}, you trust this.</p>
+    ${claims.length ? `<div class="lib-list">${claims.map(declRow).join('')}</div>${more > 0 ? `<p class="lib-more">and ${num(more)} more.</p>` : ''}` : ''}
+    <button type="button" class="lib-link" data-scroll="dg">What it rests on ↓</button></section>`;
+}
 // The reviews, after the mark where the page's two parts meet.
 function declPanel(e, name, row) {
-  const recs = e.records || [], ctx = storeCtx(name, new Map(recs.map(r => [r.id, r])));
+  const recs = e.records || [], ctx = storeCtx(name, new Map(recs.map(r => [r.id, r])), row ? null : e);
   const reviews = recs.filter(r => r.kind === 'review').sort((a, b) => (b.inForce - a.inForce) || (a.at < b.at ? 1 : -1));
   const people = reviews.filter(r => r.by.kind !== 'agent'), agents = reviews.filter(r => r.by.kind === 'agent');
   const thread = r => RV.thread(ctx, r);
-  return SPLIT + `<section class="lib-answers" id="reviews"><h3>Reviews <span class="lib-label">${RV.tally(reviews)}</span> ${reviewChip(name)}</h3>
+  return SPLIT + `<section class="lib-answers" id="reviews"><h3>Reviews <span class="lib-label">${RV.tally(reviews)}</span> ${reviewChip(name, row ? null : e)}</h3>
     <p class="muted" style="font-size:14px">Whose reviews count is your choice: <a href="#/community">your policy</a>.</p>
     <h4>People</h4>${people.map(thread).join('') || '<p class="muted">No answers from people yet.</p>'}
     <h4>AI agents</h4>${agents.map(thread).join('') || '<p class="muted">None.</p>'}
     ${recs.filter(r => r.kind !== 'review' && r.kind !== 'comment').map(thread).join('')}</section>`;
 }
-async function renderLibDecl(name) {
-  const e = await declData(name), row = byName.get(name);
-  if (!e || !row) return undefined;   // app.js's own page: not found
-  const r = await renderDecl(name);
+// The page's two parts, with the aside between them.
+function libPage(top, title, r, aside, copy) {
   const [h, after] = Array.isArray(r) ? r : [r, null];
   const k = h.indexOf(SPLIT);
   const first = k < 0 ? h : h.slice(0, k), rest = k < 0 ? '' : h.slice(k + SPLIT.length);
-  const aside = [askBox(e, name, row), trustBox(e, name, row), ...contextBoxes(e, name, row)].join('');
-  return [`${declTop(name, row)}<div class="lib-decl-grid"><div class="lib-a">${declTitle(name, row)}${first}</div><aside class="lib-aside" aria-label="Review and context">${aside}</aside><div class="lib-b">${rest}</div></div>`,
-    () => { if (after) after(); const c = $('#copy-ai'); if (c) c.onclick = () => { navigator.clipboard?.writeText(copyInstructions(name)); c.textContent = 'Copied'; }; }];
+  return [`${top}<div class="lib-decl-grid"><div class="lib-a">${title}${first}</div><aside class="lib-aside" aria-label="Review and context">${aside}</aside><div class="lib-b">${rest}</div></div>`,
+    () => { if (after) after(); const c = $('#copy-ai'); if (c) c.onclick = () => { navigator.clipboard?.writeText(copy()); c.textContent = 'Copied'; }; }];
 }
-function copyInstructions(name) {
-  const row = byName.get(name), ctx = storeCtx(name), lib = libOf(pkgOfRow(row)) || {};
-  return `Review ${name} (${lib.name || ''}) for the Lean Machine Learning library site.\n` +
-    `Read its Lean statement and the definitions it rests on, at commit ${lib.commit || S.commit} of ${lib.repo || ''}, and decide whether it is correctly stated: ` +
+async function renderLibDecl(name) {
+  const e = await declData(name), row = byName.get(name);
+  if (!e || !row) {
+    // An upstream declaration a graph draws has a page too; otherwise app.js's own: not found.
+    const u = !e && await upstreamData(name);
+    return u ? libPage(upTop(u), declTitle(name, null, u), renderUpstream(u, {notice: false}),
+      askBox(u, name, null) + restsBox(u), () => copyInstructions(name, u)) : undefined;
+  }
+  return libPage(declTop(name, row), declTitle(name, row), await renderDecl(name),
+    [askBox(e, name, row), trustBox(e, name, row), ...contextBoxes(e, name, row)].join(''), () => copyInstructions(name));
+}
+function copyInstructions(name, up = null) {
+  const row = byName.get(name), ctx = storeCtx(name, new Map(), up), lib = up ? {} : libOf(pkgOfRow(row)) || {};
+  const u = up ? UPSTREAM.get(up.package) || {} : null, o = up ? up.origin || {} : null;
+  const what = up ? `${u.name || up.package}, an upstream package the libraries rest on` : lib.name || '';
+  const where = up ? (o.repo ? `, at commit ${o.rev} of ${o.repo}` : '') : `, at commit ${lib.commit || S.commit} of ${lib.repo || ''}`;
+  return `Review ${name} (${what}) for the Lean Machine Learning library site.\n` +
+    `Read its Lean statement and the definitions it rests on${where}, and decide whether it is correctly stated: ` +
     `whether it says what it should, with the conventions, edge cases and generality of the literature.\n` +
     `File your answer in the evidence store ${ctx.repo} with evidence-store's command line (https://github.com/LeanTrustBuilders/evidence-store), with --commit ${ctx.commit}: ` +
     `an acceptance with your reasons, or a problem saying what is wrong. Give your tool and exact model.`;

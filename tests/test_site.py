@@ -225,7 +225,7 @@ class UpstreamGraphTests(unittest.TestCase):
 
             up, edges = upstream(dataset=closed)
             nodes = {n: (p, k) for n, p, k in up["nodes"].values()}
-            self.assertEqual(read("site.json")["upstreamGraph"], {"nodes": len(nodes), "follow": "term"})
+            self.assertEqual(read("site.json")["upstreamGraph"], {"nodes": len(nodes), "follow": "term", "shards": 1})
             self.assertEqual({p for p, _ in nodes.values()}, {"Base", "Arith"})
             self.assertEqual(nodes["Nat"], ("Base", "Inductive"))
             # From the project, its meaning edges into the packages; from there, their own, short of
@@ -254,6 +254,72 @@ class UpstreamGraphTests(unittest.TestCase):
             self.assertEqual(read("site.json")["upstreamGraph"]["follow"], None)
             self.assertNotIn("Nat.add", {n for n, _, _ in up["nodes"].values()})
             self.assertTrue(all(s.startswith(F) for s in edges))
+
+    def test_pages_of_upstream_declarations(self):
+        """Each upstream declaration a graph draws has a page: what it says, where it is, what it rests on
+        there and what rests on it here, and its reviews, which the site's store takes as it takes the
+        project's own: a review of `Nat.add`, made at this dataset's commit."""
+        from evidence_core import records as evrec
+        from evidence_core.store import Store, default_config
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            closed = with_packages(V / "fixture-b-closure", tmp / "closed", self.PACKAGES)
+            meta = json.loads((closed / "meta.json").read_text())
+            for p in meta["packages"]:
+                if p["name"] == "Arith":
+                    p.update(url="https://github.com/owner/arith.git", rev="a" * 40)
+            (closed / "meta.json").write_text(json.dumps(meta))
+            ds = Dataset.load(closed)
+            store = Store.init(tmp / "evidence", {**default_config("owner/lib", "Fixture", "Fixture"), "claims": [F + "triple_pos"]})
+            alice = {"kind": "person", "identity": {"kind": "github", "id": "alice"}}
+            [acc] = store.add([{"schema": evrec.SCHEMA, "kind": "review", "verdict": "accept", "by": alice,
+                                "subject": evrec.subject_from_decl(ds.by_name["Nat.add"], ds), "at": "2026-12-03T10:00:00Z",
+                                "origin": {"kind": "issue", "ref": "owner/lib#7"}}])
+            out = tmp / "site"
+            build(Options(dataset=closed, out=out, source=V / "source-b", evidence=tmp / "evidence"))
+            read = lambda f: json.loads((out / "data" / f).read_text())
+            site = read("site.json")
+            pages = {}
+            for f in (out / "data" / "u").glob("*.json"):
+                pages.update({n: (int(f.stem), p) for n, p in json.loads(f.read_text()).items()})
+            # A page for each node of the upstream graph, in the shard the page computes from its name.
+            self.assertEqual(set(pages), {n for n, _, _ in read("upstream.json")["nodes"].values()})
+            k, add = pages["Nat.add"]
+            self.assertEqual(k, shard_of("Nat.add", site["upstreamGraph"]["shards"]))
+            self.assertEqual((add["package"], add["kind"], add["module"], add["isProp"]), ("Arith", "Definition", "Init.Prelude", False))
+            self.assertTrue(add["doc"] and add["statement"] and add["signature"].startswith("Nat.add"))
+            self.assertEqual(add["subject"]["name"], "Nat.add")
+            # Its package's repository at the dataset's revision, and its file there.
+            self.assertEqual(add["origin"], {"repo": "owner/arith", "rev": "a" * 40})
+            self.assertEqual(add["file"], f"https://github.com/owner/arith/blob/{'a' * 40}/Init/Prelude.lean")
+            self.assertIsNone(pages["Nat"][1]["origin"])
+            # What it rests on there, what names it, and what rests on it here: the project's
+            # declarations whose meaning reaches it, through `instAddNat` or `Nat.mul`, a claim among them.
+            self.assertEqual((add["deps"], add["users"], add["upUsers"]), (["Nat"], [], ["Nat.mul", "instAddNat"]))
+            inst = pages["instAddNat"][1]
+            self.assertIn(F + "triple", inst["users"])
+            self.assertEqual(inst["claims"], [F + "triple_pos"])
+            self.assertGreaterEqual(add["restsOn"], max(inst["restsOn"], pages["Nat.mul"][1]["restsOn"]))
+            self.assertEqual(pages["Mul"][1]["claims"], [])
+            # Its review, and where it stands under every policy: counted by default (index 15).
+            [r] = [r for r in add["records"] if r["kind"] == "review"]
+            self.assertEqual((r["id"], r["status"]), (acc["id"], "current"))
+            self.assertEqual((len(add["states"]), add["states"][15]), (64, "c"))
+            self.assertEqual(pages["Nat"][1]["states"], "n" * 64)
+            self.assertEqual(site["upstreamStates"]["Nat.add"], add["states"])
+            # Its hover says it has a page, and so does the list of what a statement rests on.
+            tips = {}
+            for f in (out / "data" / "tips").glob("*.json"):
+                tips.update(json.loads(f.read_text()))
+            self.assertEqual((tips["Nat.add"][4], tips["OfNat"][4]), (1, 0))
+            double = next(e for p in (out / "data" / "m").glob("*.json") for e in json.loads(p.read_text()) if e["name"] == F + "double")
+            flags = {n: page for n, _, _, page in double["external"]}
+            self.assertEqual((flags["instMulNat"], flags["OfNat"]), (1, 0))
+
+            # Trusting the packages leaves no page.
+            build(Options(dataset=closed, out=out, trust=["Arith"]))
+            self.assertEqual(read("site.json")["upstreamGraph"]["shards"], 0)
+            self.assertFalse((out / "data" / "u").exists())
 
 
 class ClaimPageTests(unittest.TestCase):

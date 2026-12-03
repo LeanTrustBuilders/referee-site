@@ -77,8 +77,13 @@ what they require, nor the toolchain) is drawn as the project's own declarations
 package: the project's at the bottom, each upstream package's above those that require it and beside
 those it is independent of. A band holds everything the meaning rests on in that package when the
 dataset was extracted with `--upstream-closure meaning` (or `term`), and only what the project names
-from it otherwise. On request, a row on top shows what the statement names directly from audited
-packages. When the dataset has `term` edges, a second view, **Full, proofs included**, adds what
+from it otherwise. Each of these upstream declarations has a page of its own (`#/d/<name>`, as the
+project's): its statement taken apart, its docstring, its module and file in its package's repository
+at the dataset's revision, what it rests on there, what uses it here and how many declarations and
+which claims rest on it, and the community's reviews of it. The site's store reviews it as it reviews
+the project's own, at the dataset's commit: a record is keyed by name and meaning hash, and a dataset
+extracted with an upstream closure has it as a node. On request, a row on top shows what the
+statement names directly from audited packages. When the dataset has `term` edges, a second view, **Full, proofs included**, adds what
 its proofs use, faded, without the bands. Every count, coverage figure and review list stays on the meaning graph. A
 whole-library site always has the full view (one more file, loaded on demand); a scoped site has it
 only with `--full-graph`, which also gives pages to the declarations only proofs use, marked *proof
@@ -147,7 +152,10 @@ declaration pages included, with a layer that `site.toml` describes:
   may share a store: its datasets are of the first one listed, and a review of a declaration of any
   of them names that one's commit. A
   declaration's page shows its library, what it rests on by library and by review state, and asks
-  "Is this correctly stated?", with Yes and No opening the form of its library's store;
+  "Is this correctly stated?", with Yes and No opening the form of its library's store. An
+  upstream declaration that a graph draws has the same page, under its package's banner (the
+  `[[upstream]]` entry's name and note), with what rests on it in place of what it rests on by
+  library; its question opens the form of the site's own store, at the dataset's commit;
 - **topics**: a topics file (evidence-core's `context`) maps folders of each library to subjects,
   listed by section on the home page, each page with its key notions and main results in words (the
   docstrings' titles and first sentences, or what the modules' main sections say of them). When the
@@ -161,7 +169,8 @@ declaration pages included, with a layer that `site.toml` describes:
   results it asks for);
 - **look**: title, navigation, sections, upstream packages' names, and how to contribute.
 
-Search works in words, over topics, declarations, works, papers and plans. The statement of a
+Search works in words, over topics, declarations (the upstream ones with a page included), works,
+papers and plans. The statement of a
 declaration is taken apart as on every page here, with a sentence under each assumption by default;
 its graph has a band per library. `#/check` lists what the context says that the dataset does not
 bear out.

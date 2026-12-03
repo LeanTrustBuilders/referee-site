@@ -150,6 +150,25 @@ class LibraryTests(unittest.TestCase):
         ld = json.loads((tmp / "out" / "data" / "library-decls.json").read_text())
         self.assertEqual(ld["Fixture.isDouble_double"]["topic"], "uses")
 
+    def test_upstream_pages(self):
+        # The upstream declarations a graph draws have pages (`build`'s): here, what each is said to be,
+        # and the words a search finds them by.
+        from test_site import UpstreamGraphTests, with_packages
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "site.toml").write_text(SITE + '[[upstream]]\npackage = "Arith"\nname = "Arithmetic"\nkind = "ai"\n', encoding="utf-8")
+        (tmp / "topics.toml").write_text(TOPICS, encoding="utf-8")
+        ds = with_packages(V / "fixture-b-closure", tmp / "dataset", UpstreamGraphTests.PACKAGES)
+        build_library(LibraryOptions(config=tmp / "site.toml", dataset=ds, out=tmp / "out", source=V / "source-b"))
+        data = tmp / "out" / "data"
+        self.assertTrue(list((data / "u").glob("*.json")))
+        ld = json.loads((data / "library-decls.json").read_text())
+        self.assertEqual((ld["Nat.add"]["p"], ld["Nat.add"]["k"]), ("Arith", "def"))
+        self.assertTrue(ld["Nat.add"]["s"].startswith("Addition of natural numbers"))
+        search = {(r[0], r[1]): r for r in json.loads((data / "search.json").read_text())}
+        self.assertIn("addition", search[("d", "Nat.add")][3])
+        self.assertNotIn(("d", "instAddNat"), search)     # no docstring: not searched
+        self.assertEqual(json.loads((data / "library.json").read_text())["upstream"][0]["name"], "Arithmetic")
+
     def test_no_claims(self):
         # A site whose libraries name no claims lists what its modules' main sections name.
         tmp = Path(tempfile.mkdtemp())

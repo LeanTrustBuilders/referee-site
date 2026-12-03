@@ -327,6 +327,13 @@ def build_library(opt: LibraryOptions) -> dict:
             entry(d.name)
         e = ldecls.get(d.name, {"t": title, "s": said.get(d.name) or summary})
         search.append(["d", d.name, e["t"] or "", words(e["t"], e["s"], doc_first_paragraph(doc))])
+    # The upstream declarations with a page of their own (those a graph draws): what each is said to
+    # be, and, when it has a docstring, its words, so that a search finds them as it finds the
+    # libraries' own.
+    for n, _, _ in json.loads((data / "upstream.json").read_text(encoding="utf-8"))["nodes"].values():
+        e = entry(n)
+        if docs.get(n):
+            search.append(["d", n, e["t"] or "", words(e["t"], e["s"], doc_first_paragraph(docs[n]))])
 
     # What to review first: the definitions of libraries written by AI that the most declarations use
     # directly, not reviewed by anyone the default policy counts.
