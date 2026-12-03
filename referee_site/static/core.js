@@ -59,7 +59,8 @@ function withRefs(text, refs) {
   }
   return out + esc(cs.slice(pos).join(''));
 }
-const firstSentence = doc => { const p = (doc || '').trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' '); const m = p.match(/^.*?[.!?](?=\s|$)/); return m ? m[0] : p; };
+// The first sentence of a text's first paragraph; a capital letter alone before a period is an initial.
+const firstSentence = doc => { const p = (doc || '').trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' '); const m = p.match(/^.*?(?<!(?:^|\s)[A-Z])[.!?](?=\s|$)/); return m ? m[0] : p; };
 function tipHtml(name, t) {
   if (!t) return `<div class="tip-sig">${esc(name)}</div><div class="tip-meta">Not described in this site's data.</div>`;
   const [kind, sig, doc, pkg, local] = t;

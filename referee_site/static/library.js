@@ -51,6 +51,13 @@ function declList(names, more = 0) {
 const topicCard = t => `<a class="lib-card" href="${topicHref(t.id)}"><span class="t">${esc(t.title)}</span>${t.summary ? `<span class="d">${md(t.summary, true)}</span>` : ''}<span class="m">${Object.entries(t.files || {}).map(([l, n]) => `${esc(l)} ${num(n)} ${n === 1 ? 'file' : 'files'}`).join(' · ')}</span></a>`;
 const workCard = w => `<a class="lib-card" href="${workHref(w.key)}"><span class="t">${esc(w.title || w.key)}</span><span class="m">${esc(w.authors.join(', '))}${w.year ? `, ${w.year}` : ''} · ${plural(w.linked, 'result')} formalized of ${num(w.results.length)} cited</span></a>`;
 const paperCard = p => `<a class="lib-card" href="${paperHref(p.id)}"><span class="t">${esc(p.title)}</span><span class="m">${esc((p.authors || []).join(', '))}${p.source ? ` · ${esc(p.source)}` : ''}</span><span class="d">${statementsLine(p)}</span></a>`;
+// A roadmap's card: its title, the first sentence of its scope (links kept as their text, since the
+// card is itself a link), and how far the libraries have come on it.
+function roadmapCard(r) {
+  const items = r.layers.flatMap(l => l.items), cited = items.filter(i => i.results.length), done = cited.filter(i => i.decls.length);
+  const sum = firstSentence((r.scope || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'));
+  return `<a class="lib-card" href="${roadmapHref(r.id)}"><span class="t">${esc(r.title)}</span>${sum ? `<span class="d">${md(sum, true)}</span>` : ''}<span class="m">${plural(r.layers.length, 'layer')} · ${plural(items.length, 'item')} · ${num(done.length)} of the ${num(cited.length)} items citing results have declarations citing them</span></a>`;
+}
 function statementsLine(p) { const s = p.statements || {}; return Object.entries(s).map(([k, n]) => `${num(n)} ${esc(k.replace('-', ' '))}`).join(', ') + (Object.keys(s).length ? ' headline statements' : ''); }
 function section(title, body, link = '') { return `<section class="lib-section"><h2>${title}${link}</h2>${body}</section>`; }
 
@@ -74,8 +81,9 @@ function renderLibHome() {
   }
   if (LIB.works.length) h += section('From the literature', `<p class="muted">${plural(LIB.counts.links, 'link')} from declarations to numbered results of books and papers; ${plural(LIB.counts.unlinked, 'result')} cited by the roadmaps that nothing formalizes yet.</p>
     <div class="lib-grid">${LIB.works.slice(0, 6).map(workCard).join('')}</div>`, ' <a href="#/literature">All works</a>');
-  if (LIB.papers.length) h += section('Papers formalized on the libraries', `<div class="lib-grid">${LIB.papers.slice(0, 4).map(paperCard).join('')}</div>`, ` <a href="#/papers">All ${num(LIB.papers.length)} papers</a>`);
-  if (LIB.roadmaps.length) h += section('What is planned', `<p class="muted">${plural(LIB.roadmaps.length, 'roadmap')}, written by people, say item by item what to formalize next: ${LIB.roadmaps.map(r => `<a href="${roadmapHref(r.id)}">${esc(r.title)}</a>`).join(', ')}.</p>`, ' <a href="#/roadmaps">The roadmaps</a>');
+  if (LIB.papers.length) h += section('Papers formalized on the libraries', `<div class="lib-grid">${LIB.papers.slice(0, 6).map(paperCard).join('')}</div>`, ` <a href="#/papers">All ${num(LIB.papers.length)} papers</a>`);
+  if (LIB.roadmaps.length) h += section('What is planned', `<p class="muted">${plural(LIB.roadmaps.length, 'roadmap')}, written by people, say item by item what to formalize next.</p>
+    <div class="lib-grid">${LIB.roadmaps.slice(0, 6).map(roadmapCard).join('')}</div>`, ` <a href="#/roadmaps">All ${num(LIB.roadmaps.length)} roadmaps</a>`);
   return [h, () => { $('#bigsearch').onsubmit = ev => { ev.preventDefault(); const q = $('#bq').value.trim(); if (q) location.hash = `#/search/${encodeURIComponent(q)}`; }; }];
 }
 function sectionOf(t) { let x = t; while (x && !x.section) x = TOPIC.get(x.parent); return x ? x.section : ''; }
@@ -156,8 +164,7 @@ function renderPaper(id) {
 /* ---------- roadmaps ---------- */
 function renderRoadmaps() {
   return `<h1 class="lib-h1">What is planned</h1><p class="lib-lead">The roadmaps, written by people, say what LMLExplore should formalize, layer by layer. An item shows what the libraries have that cites the results it asks for.</p>
-    <div class="lib-grid">${LIB.roadmaps.map(r => { const items = r.layers.flatMap(l => l.items), cited = items.filter(i => i.results.length), done = cited.filter(i => i.decls.length);
-      return `<a class="lib-card" href="${roadmapHref(r.id)}"><span class="t">${esc(r.title)}</span><span class="m">${plural(r.layers.length, 'layer')} · ${plural(items.length, 'item')} · ${num(done.length)} of the ${num(cited.length)} items citing results have declarations citing them</span></a>`; }).join('')}</div>`;
+    <div class="lib-grid">${LIB.roadmaps.map(roadmapCard).join('')}</div>`;
 }
 function renderRoadmap(id) {
   const r = LIB.roadmaps.find(x => x.id === id); if (!r) return notFound(id);
