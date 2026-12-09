@@ -3,10 +3,10 @@
   "follow": "term",
   "display": "declared"
  },
- "toolchain": "leanprover/lean4:v4.37.0-rc1",
+ "toolchain": "leanprover/lean4:v4.37.0-rc2",
  "spec": "ltb-dataset/2",
  "producer": {
-  "version": "0.15.0",
+  "version": "0.19.0",
   "name": "trust-extract"
  },
  "packages": [
@@ -24,12 +24,12 @@
   },
   {
    "url": "https://github.com/LeanTrustBuilders/annotations",
-   "rev": "dd8b2bb5951cb2f6c7b9d4f93ac8a9bf5c5ed773",
+   "rev": "a43659d3e22721e7d033d801335ac90236da8b4b",
    "requires": [
     "lean4"
    ],
    "name": "TrustAnnotations",
-   "modules": 6
+   "modules": 7
   },
   {
    "requires": [],
@@ -50,8 +50,8 @@
   "commit": "B"
  },
  "lean": {
-  "version": "4.37.0-rc1",
-  "githash": "0b77e12952ad39077d80d8bd6b66d601f225c321"
+  "version": "4.37.0-rc2",
+  "githash": "97c12b4b3a30da846df0acb6ea9bedffa21428ea"
  },
  "hasher": {
   "meaning": "ltb-meaning/2",
@@ -65,21 +65,21 @@
    "name": "docstring",
    "file": "facets/docstring.jsonl",
    "description": "the declaration's docstring, verbatim (project nodes, and upstream nodes unless the extractor ran with --no-upstream-docs)",
-   "count": 130
+   "count": 133
   },
   {
    "schema": "source/1",
    "name": "source",
    "file": "facets/source.jsonl",
    "description": "where the declaration is written: path relative to the project root, start and end as [line, column] (lines 1-based, columns in UTF-16 code units, 0-based), and the keyword it is written with",
-   "count": 23
+   "count": 25
   },
   {
    "schema": "axioms/1",
    "name": "axioms",
    "file": "facets/axioms.jsonl",
    "description": "the axioms the declaration depends on, transitively, and whether `sorryAx` is among them",
-   "count": 23
+   "count": 25
   },
   {
    "schema": "annotation/2",
@@ -127,15 +127,15 @@
    "schema": "signature/1",
    "name": "signature",
    "file": "facets/signature.jsonl",
-   "description": "every node's signature as Lean prints it (`name (x : \u03b1) \u2026 : \u03b2`), for hovers; with `refs`, as in the statement facet",
-   "count": 206
+   "description": "every node's signature as Lean prints it (`name (x : \u03b1) \u2026 : \u03b2`, binders with their types), for hovers; with `refs`, as in the statement facet; for a structure that extends others, `extends`: each parent's type, as doc-gen4's header shows it",
+   "count": 210
   },
   {
    "schema": "statement/1",
    "name": "statement",
    "file": "facets/statement.jsonl",
    "description": "the declaration's statement taken apart: its binders (name, pretty-printed type, role: type, variable, hypothesis or instance), the conclusion under them, and for a definition its body, for a structure its fields, for another inductive type its constructors; pretty-printed by Lean, `\u22ef` marking what a bounded printer cut; with each text, `refs`: the span and name of each constant it names, and with each binder the `head` constant of its type. Project nodes, and with an upstream closure the upstream nodes it reached that are not proofs",
-   "count": 135
+   "count": 138
   }
  ],
  "edges": [
@@ -144,21 +144,21 @@
    "format": "i32le-pairs",
    "file": "edges/statement.bin",
    "description": "the declarations the declaration's type mentions, proofs erased, looking through helpers (rule ltb-meaning/2)",
-   "count": 79
+   "count": 91
   },
   {
    "name": "meaning",
    "format": "i32le-pairs",
    "file": "edges/meaning.bin",
    "description": "what the declaration means, under the rule ltb-meaning/2: the declarations its content mentions, proofs erased everywhere, looking through helpers. A proof's content is its statement; a definition's, its statement and value; an inductive type's, its type and constructors. The closure over these edges is what coverage is computed over, and what the meaning hash covers",
-   "count": 127
+   "count": 145
   },
   {
    "name": "term",
    "format": "i32le-pairs",
    "file": "edges/term.bin",
    "description": "the type and the whole value, proofs included, restricted to targets that are nodes",
-   "count": 480
+   "count": 556
   },
   {
    "name": "source",
@@ -190,8 +190,8 @@
   }
  ],
  "counts": {
-  "upstream": 183,
-  "project": 23,
-  "nodes": 206
+  "upstream": 185,
+  "project": 25,
+  "nodes": 210
  }
 }

@@ -16,7 +16,9 @@
 {"decl":"Fixture.triple_pos","refs":[[24,27,"Nat"],[36,37,"LT.lt"],[45,46,"LT.lt"],[47,61,"Fixture.triple"]],"text":"Fixture.triple_pos (n : Nat) (h : 0 < n) : 0 < Fixture.triple n"}
 {"decl":"Fixture.Bounded","refs":[],"text":"Fixture.Bounded : Type"}
 {"decl":"Fixture.«term𝟚_»","refs":[[19,35,"Lean.ParserDescr"]],"text":"Fixture.«term𝟚_» : Lean.ParserDescr"}
+{"decl":"Fixture.BigPos","extends":[{"refs":[[0,11,"Fixture.Pos"]],"text":"Fixture.Pos"}],"refs":[],"text":"Fixture.BigPos : Type"}
 {"decl":"Fixture.double_two","refs":[[21,22,"Fixture.double"],[24,25,"Eq"]],"text":"Fixture.double_two : 𝟚2 = 4"}
+{"decl":"Fixture.exists_double","refs":[[27,30,"Nat"],[34,35,"Exists"],[39,40,"Exists"],[41,44,"Nat"],[47,48,"Exists"],[52,53,"Exists"],[56,57,"LE.le"],[60,61,"HMul.hMul"],[68,69,"Eq"],[70,71,"Fixture.double"]],"text":"Fixture.exists_double (n : Nat) : ∃ (m : Nat), ∃ (x : m ≤ 2 * n), m = 𝟚n"}
 {"decl":"Fixture.IsDouble","refs":[[24,27,"Nat"]],"text":"Fixture.IsDouble (n m : Nat) : Prop"}
 {"decl":"Fixture.IsDouble.unique","refs":[[33,36,"Nat"],[44,60,"Fixture.IsDouble"],[72,88,"Fixture.IsDouble"],[100,101,"Eq"]],"text":"Fixture.IsDouble.unique {n a b : Nat} (ha : Fixture.IsDouble n a) (hb : Fixture.IsDouble n b) :\n  a = b"}
 {"decl":"Fixture.double_triple","refs":[[27,30,"Nat"],[34,35,"Fixture.double"],[37,38,"HAdd.hAdd"],[41,42,"Eq"],[43,57,"Fixture.triple"]],"text":"Fixture.double_triple (n : Nat) : 𝟚n + n = Fixture.triple n"}
@@ -41,6 +43,7 @@
 {"decl":"Eq","refs":[],"text":"Eq.{u_1} {α : Sort u_1} : α → α → Prop"}
 {"decl":"Eq.symm","refs":[[42,43,"Eq"],[51,52,"Eq"]],"text":"Eq.symm.{u} {α : Sort u} {a b : α} (h : a = b) : b = a"}
 {"decl":"Eq.trans","refs":[[46,47,"Eq"],[59,60,"Eq"],[68,69,"Eq"]],"text":"Eq.trans.{u} {α : Sort u} {a b c : α} (h₁ : a = b) (h₂ : b = c) : a = c"}
+{"decl":"Exists","refs":[],"text":"Exists.{u} {α : Sort u} (p : α → Prop) : Prop"}
 {"decl":"False","refs":[],"text":"False : Prop"}
 {"decl":"False.elim","refs":[[33,38,"False"]],"text":"False.elim.{u} {C : Sort u} (h : False) : C"}
 {"decl":"Fin","refs":[[9,12,"Nat"]],"text":"Fin (n : Nat) : Type"}
@@ -135,6 +138,7 @@
 {"decl":"Nat.le_of_ble_eq_true","refs":[[29,32,"Nat"],[41,44,"Nat.ble"],[47,48,"Eq"],[49,53,"Bool.true"],[59,60,"LE.le"]],"text":"Nat.le_of_ble_eq_true {n m : Nat} (h : n.ble m = true) : n ≤ m"}
 {"decl":"Nat.le_of_not_lt","refs":[[24,27,"Nat"],[31,32,"Not"],[34,35,"LT.lt"],[42,43,"LE.le"]],"text":"Nat.le_of_not_lt {a b : Nat} : ¬a < b → b ≤ a"}
 {"decl":"Nat.lt","refs":[[14,17,"Nat"]],"text":"Nat.lt (n m : Nat) : Prop"}
+{"decl":"Nat.lt_of_not_le","refs":[[24,27,"Nat"],[34,35,"Not"],[37,38,"LE.le"],[46,47,"LT.lt"]],"text":"Nat.lt_of_not_le {a b : Nat} (h : ¬a ≤ b) : b < a"}
 {"decl":"Nat.lt_or_gt_of_ne","refs":[[26,29,"Nat"],[39,40,"Ne"],[48,49,"LT.lt"],[52,53,"Or"],[56,57,"GT.gt"]],"text":"Nat.lt_or_gt_of_ne {a b : Nat} (ne : a ≠ b) : a < b ∨ a > b"}
 {"decl":"Nat.lt_succ_self","refs":[[22,25,"Nat"],[31,32,"LT.lt"],[35,39,"Nat.succ"]],"text":"Nat.lt_succ_self (n : Nat) : n < n.succ"}
 {"decl":"Nat.mod","refs":[[10,13,"Nat"],[16,19,"Nat"],[22,25,"Nat"]],"text":"Nat.mod : Nat → Nat → Nat"}
