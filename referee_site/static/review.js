@@ -97,16 +97,17 @@ const RV = (() => {
   const inForce = r => r.inForce;
   // A tactic that fills one of the declaration's data arguments changed: not its meaning (S3's note).
   const defaultChip = r => r.defaultsChanged ? `<span class="chip warn" title="What fills one of its arguments when it is left out changed since this review; what it means did not">default changed</span>` : '';
-  // Carried to this version by a bridge: a theorem that the old version equals the new (S3's carry).
-  const RELATION = {defeq: 'definitionally equal', eq: 'equal', iff: 'equivalent', 'on-domain': 'equal on its domain', 'up-to': 'equal up to its relation'};
-  // Either the bridge of a goal on the declaration itself, or the bridges of the rewritten definitions it
-  // rests on, the declaration reading the same (S3's restored carry).
+  // Carried to this version by a bridge: a theorem that the old version equals the new, or for a
+  // structure that the two correspond (S3's carry).
+  const RELATION = {defeq: 'definitionally equal to', eq: 'equal to', iff: 'equivalent to', 'on-domain': 'equal, on their domain, to', 'up-to': 'to correspond, with the same data and equivalent axioms, to'};
+  // Either the bridge of a goal on the declaration itself, or the bridges of the rewritten declarations
+  // it rests on, the declaration reading the same (S3's restored carry).
   function carriedChip(r) {
     if (!r.carried) return '';
     const via = r.carried.via, rel = RELATION[r.carried.relation] || r.carried.relation;
     const title = via.bridges
-      ? `Made on an earlier version and carried to this one: it reads the same, and the definitions it rests on that were rewritten are proved ${rel} to their old versions (${via.bridges.join(', ')})`
-      : `Made on an earlier version, carried to this one by ${via.theorem}: the old version and the new are ${rel}`;
+      ? `Made on an earlier version and carried to this one: it reads the same, and the declarations it rests on that were rewritten are proved ${rel} their old versions (${via.bridges.join(', ')})`
+      : `Made on an earlier version, carried to this one by ${via.theorem}: the new version is proved ${rel} the old one`;
     const label = via.bridges ? `carried by ${via.bridges.length === 1 ? 'a bridge' : `${via.bridges.length} bridges`}` : 'carried by a bridge';
     return `<a class="chip plain" href="https://github.com/${esc(via.repo)}/tree/${esc(via.commit)}" title="${esc(title)}">${label}</a>`;
   }
