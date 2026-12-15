@@ -33,7 +33,7 @@ const RV = (() => {
   // changes which declarations a claim requires.
   const SWITCHES = [['agents', 'reviews by AI agents'], ['staleUnderneath', 'reviews made before something underneath changed'],
     ['caveats', 'acceptances with caveats'], ['authors', 'authors reviewing their own declarations'],
-    ['imported', 'reviews from the other stores this one imports'], ['carried', 'reviews carried to this version by a bridge']];
+    ['imported', 'reviews from the other stores this one imports'], ['carried', 'reviews carried to this version by a bridge or a characterization']];
   const DEFAULT_POLICY = {agents: false, staleUnderneath: false, caveats: true, authors: true, imported: true, carried: true, upstream: false};
   const policyKey = p => SWITCHES.map(([k]) => p[k] ? '1' : '0').join('');
   const policyIndex = p => parseInt(policyKey(p), 2);
@@ -47,10 +47,10 @@ const RV = (() => {
   const WHY = {agents: 'reviewed only by AI agents, which your policy does not count',
     authors: 'reviewed only by its authors, which your policy does not count',
     imported: 'reviewed only in other stores, which your policy does not count',
-    carried: 'reviewed only in earlier versions, its reviews carried by a bridge, which your policy does not count', policy: 'reviewed, but your policy counts none of its reviews'};
+    carried: 'reviewed only in earlier versions, its reviews carried by theorems, which your policy does not count', policy: 'reviewed, but your policy counts none of its reviews'};
   // `imports`: the stores whose records the page shows beside those of its store, `storeName`, as
   // read ({repo, name, commit}).
-  // `carried`: how many reviews a bridge carried to this version (the switch shows only if any).
+  // `carried`: how many reviews were carried to this version (the switch shows only if any).
   function policyPanel(p, withUpstream = false, imports = [], storeName = '', carried = 0) {
     const shown = SWITCHES.filter(([k]) => (k !== 'imported' || imports.length) && (k !== 'carried' || carried));
     const all = withUpstream ? [...shown, ['upstream', 'require the upstream declarations to be reviewed here too']] : shown;
@@ -97,18 +97,22 @@ const RV = (() => {
   const inForce = r => r.inForce;
   // A tactic that fills one of the declaration's data arguments changed: not its meaning (S3's note).
   const defaultChip = r => r.defaultsChanged ? `<span class="chip warn" title="What fills one of its arguments when it is left out changed since this review; what it means did not">default changed</span>` : '';
-  // Carried to this version by a bridge: a theorem that the old version equals the new, or for a
-  // structure that the two correspond (S3's carry).
+  // Carried to this version (S3's carry) by a bridge, a theorem that the old version of a rewritten
+  // declaration equals the new, or for a structure that the two correspond; or by a characterization, a
+  // theorem proved in both versions that it is the one object with a property.
   const RELATION = {defeq: 'definitionally equal to', eq: 'equal to', iff: 'equivalent to', 'on-domain': 'equal, on their domain, to', 'up-to': 'to correspond, with the same data and equivalent axioms, to'};
-  // Either the bridge of a goal on the declaration itself, or the bridges of the rewritten declarations
-  // it rests on, the declaration reading the same (S3's restored carry).
+  // Either the bridge of a goal on the declaration itself, or the bridges and characterizations of the
+  // rewritten declarations it rests on, the declaration reading the same (S3's restored carry).
+  const countOf = (xs, one) => !xs || !xs.length ? [] : [xs.length === 1 ? `a ${one}` : `${xs.length} ${one}s`];
   function carriedChip(r) {
     if (!r.carried) return '';
     const via = r.carried.via, rel = RELATION[r.carried.relation] || r.carried.relation;
-    const title = via.bridges
-      ? `Made on an earlier version and carried to this one: it reads the same, and the declarations it rests on that were rewritten are proved ${rel} their old versions (${via.bridges.join(', ')})`
+    const theorems = [...(via.bridges || []), ...(via.characterizations || [])];
+    const title = theorems.length
+      ? `Made on an earlier version and carried to this one: it reads the same, and the declarations it rests on that were rewritten are proved ${rel} their old versions (${theorems.join(', ')})`
       : `Made on an earlier version, carried to this one by ${via.theorem}: the new version is proved ${rel} the old one`;
-    const label = via.bridges ? `carried by ${via.bridges.length === 1 ? 'a bridge' : `${via.bridges.length} bridges`}` : 'carried by a bridge';
+    const label = 'carried by ' + (theorems.length
+      ? [...countOf(via.bridges, 'bridge'), ...countOf(via.characterizations, 'characterization')].join(' and ') : 'a bridge');
     return `<a class="chip plain" href="https://github.com/${esc(via.repo)}/tree/${esc(via.commit)}" title="${esc(title)}">${label}</a>`;
   }
   function statusChip(r) {

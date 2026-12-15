@@ -121,8 +121,9 @@ was read at.
 
 **Carried reviews.** A review made on an earlier version and carried to this one (S3's carry: the
 declaration reads the same, and the definitions it rests on that were rewritten are proved equal to
-their old versions by bridges) is current, with a chip naming the bridges and the relation. Carried reviews count by default; when the site has any, the reader's
-policy has a switch to leave them out.
+their old versions, by bridges or by characterizations) is current, with a chip naming those theorems and
+the relation. Carried reviews count by default; when the site has any, the reader's policy has a switch to
+leave them out.
 
 ## One claim's page
 
